@@ -8,6 +8,7 @@ on:
       - main
       - fix/topic-network-diagnostics-v1.3.3
       - fix/threaded-reply-explicit-floor
+      - fix/reply-tree-grouping
   workflow_dispatch:
 
 permissions:
@@ -34,6 +35,8 @@ jobs:
         run: flutter pub get
       - name: Reply reference unit tests
         run: flutter test test/reply_reference_test.dart
+      - name: Reply tree regression tests
+        run: dart test/reply_tree_regression.dart
       - name: Static analysis (report only)
         continue-on-error: true
         run: flutter analyze --no-fatal-infos
