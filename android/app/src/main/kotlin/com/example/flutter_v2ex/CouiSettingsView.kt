@@ -120,9 +120,12 @@ private class CouiSettingsView(
         var showReplyMode by remember { mutableStateOf(false) }
         ProvideCouiMenuBackdrop { windowSource ->
             Box(Modifier.fillMaxSize().then(windowSource)) {
+                // Flutter SafeArea consumes system bars outside this PlatformView.
                 Scaffold(
+                    windowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = {
                         TopAppBar(
+                            windowInsets = WindowInsets(0, 0, 0, 0),
                             title = { BasicText("设置", style = LocalCouiTextStyle.current) },
                             navigationIcon = {
                                 androidx.compose.foundation.text.BasicText(

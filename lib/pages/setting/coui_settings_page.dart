@@ -121,7 +121,10 @@ class _CouiSettingsPageState extends State<CouiSettingsPage> {
   Widget build(BuildContext context) {
     if (!Platform.isAndroid) return const SettingPage();
     return Scaffold(
-      body: AndroidView(
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? Colors.black : const Color(0xFFF0F1F2),
+      body: SafeArea(
+        child: AndroidView(
         viewType: 'vvex/coui_settings',
         creationParams: _snapshot(),
         creationParamsCodec: const StandardMessageCodec(),
@@ -131,6 +134,7 @@ class _CouiSettingsPageState extends State<CouiSettingsPage> {
           _channel!.setMethodCallHandler(_handleCall);
           _refreshNative();
         },
+        ),
       ),
     );
   }
