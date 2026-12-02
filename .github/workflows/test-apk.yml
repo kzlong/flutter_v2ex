@@ -41,10 +41,47 @@ jobs:
       - name: Static analysis (report only)
         continue-on-error: true
         run: flutter analyze --no-fatal-infos
+      - name: Restore signing key for installable regression APK
+        if: github.ref_name == 'fix/reply-reference-author-conflict'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/vvex.jks
+          test -s android/app/vvex.jks
+      - name: Build regression APK with existing release signature
+        if: github.ref_name == 'fix/reply-reference-author-conflict'
+        env:
+          KEYSTORE: vvex.jks
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build apk --release --split-per-abi
       - name: Build optimized release APK per ABI (test signing)
+        if: github.ref_name != 'fix/reply-reference-author-conflict'
         env:
           CI_TEST_APK: 'true'
         run: flutter build apk --release --split-per-abi
+      - name: Verify APK signatures and upgrade compatibility
+        if: github.ref_name == 'fix/reply-reference-author-conflict'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          mkdir -p previous-release
+          gh release download --pattern "*arm64-v8a.apk" --dir previous-release
+          PREVIOUS=$(find previous-release -name "*.apk" -print -quit)
+          test -s "$PREVIOUS"
+          OLD_CERT=$("$APKSIGNER" verify --print-certs "$PREVIOUS" | sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\1/p' | sort -u)
+          test -n "$OLD_CERT"
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            NEW_CERT=$("$APKSIGNER" verify --print-certs "$apk" | sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\1/p' | sort -u)
+            test "$NEW_CERT" = "$OLD_CERT" || { echo "Signing certificate differs from previous release" >&2; exit 1; }
+          done
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
@@ -52,3 +89,6 @@ jobs:
           path: build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Remove regression signing key
+        if: always() && github.ref_name == 'fix/reply-reference-author-conflict'
+        run: rm -f android/app/vvex.jks
