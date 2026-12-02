@@ -8,15 +8,17 @@ jobs:
   certificate:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect previous release signature
+      - name: Verify current and legacy certificate output formats
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          set -x
           BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           gh release download v1.3.3 --pattern "*arm64-v8a.apk" --dir previous-release
           PREVIOUS=$(find previous-release -name "*.apk" -print -quit)
-          test -s "$PREVIOUS"
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$PREVIOUS"
+          CERT=$("$BUILD_TOOLS/apksigner" verify --print-certs "$PREVIOUS" | sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\1/p' | sort -u)
+          test "$CERT" = b9acfc4f3e2aa12f0ea4c7a013b5517ad286d82aec9ec074085f67cfbcf2298c
+          LEGACY=$(printf 'Signer #1 certificate SHA-256 digest: %s\n' "$CERT" | sed -nE 's/^.*Signer.*certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\1/p' | sort -u)
+          test "$LEGACY" = "$CERT"
+          echo "Current and legacy certificate extraction passed: $CERT"
