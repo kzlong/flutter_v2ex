@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_v2ex/service/native_settings_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -124,16 +126,32 @@ class _CouiSettingsPageState extends State<CouiSettingsPage> {
       backgroundColor: Theme.of(context).brightness == Brightness.dark
           ? Colors.black : const Color(0xFFF0F1F2),
       body: SafeArea(
-        child: AndroidView(
-        viewType: 'vvex/coui_settings',
-        creationParams: _snapshot(),
-        creationParamsCodec: const StandardMessageCodec(),
-        onPlatformViewCreated: (id) {
-          if (!mounted) return;
-          _channel = MethodChannel('vvex/coui_settings/$id');
-          _channel!.setMethodCallHandler(_handleCall);
-          _refreshNative();
-        },
+        child: PlatformViewLink(
+          viewType: 'vvex/coui_settings',
+          surfaceFactory: (context, controller) => AndroidViewSurface(
+            controller: controller as AndroidViewController,
+            gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+            hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+          ),
+          onCreatePlatformView: (params) {
+            final controller = PlatformViewsService.initExpensiveAndroidView(
+              id: params.id,
+              viewType: 'vvex/coui_settings',
+              layoutDirection: Directionality.of(context),
+              creationParams: _snapshot(),
+              creationParamsCodec: const StandardMessageCodec(),
+              onFocus: () => params.onFocusChanged(true),
+            );
+            controller.addOnPlatformViewCreatedListener(params.onPlatformViewCreated);
+            controller.addOnPlatformViewCreatedListener((id) {
+              if (!mounted) return;
+              _channel = MethodChannel('vvex/coui_settings/$id');
+              _channel!.setMethodCallHandler(_handleCall);
+              _refreshNative();
+            });
+            controller.create();
+            return controller;
+          },
         ),
       ),
     );
