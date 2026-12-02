@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_v2ex/http/init.dart';
 import 'package:flutter_v2ex/utils/utils.dart';
 import 'package:flutter_v2ex/utils/string.dart'; // 常量
+import 'package:flutter_v2ex/utils/reply_reference.dart';
 import 'package:flutter_v2ex/utils/storage.dart'; // 本地存储
 // import 'package:dio_http_cache/dio_http_cache.dart'; // dio缓存
 import 'package:flutter_v2ex/models/web/item_tab_topic.dart';
@@ -380,6 +381,9 @@ class TopicWebApi {
               mainContentEl.querySelector('div.fr > span')?.text ?? '') ?? 0;
           replyItem.contentRendered = Utils.linkMatch(contentDom);
           replyItem.content = contentDom.text;
+          replyItem.replyToFloorNumber = ReplyReference.extractFloor(
+                  replyItem.content, currentFloor: replyItem.floorNumber) ??
+              0;
           for (final img in contentDom.querySelectorAll('img')) {
             final src = img.attributes['src'];
             if (src != null) replyItem.imgList.add(Utils().imageUrl(src));

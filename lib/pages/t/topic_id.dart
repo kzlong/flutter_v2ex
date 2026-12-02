@@ -1179,27 +1179,24 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     ];
   }
 
-  // 根据评论正文中 @ 的用户，匹配楼层更早且最近的一条评论作为父级。
-  // V2EX 页面未提供稳定的 parent_reply_id，因此无法确认的评论保持根级显示。
+  // 只按评论正文中明确引用的 #楼层号 建立父子关系。
+  // 不再用 @用户名猜测父级，避免同一用户多次发言时串楼。
   int _replyTreeDepth(int index) {
     if (!treeReplyMode || index < 0 || index >= _replyList.length) return 0;
     var current = _replyList[index];
     final visited = <String>{current.replyId};
     var depth = 0;
     while (depth < 6) {
-      final mentions = current.replyMemberList.map((e) => e.toString()).toSet();
-      if (mentions.isEmpty) break;
+      final parentFloor = current.replyToFloorNumber;
+      if (parentFloor <= 0 || parentFloor >= current.floorNumber) break;
       ReplyItem? parent;
       for (final candidate in _replyList) {
-        if (candidate.floorNumber <= 0 ||
-            candidate.floorNumber >= current.floorNumber ||
-            !mentions.contains(candidate.userName)) {
-          continue;
-        }
-        if (parent == null || candidate.floorNumber > parent.floorNumber) {
+        if (candidate.floorNumber == parentFloor) {
           parent = candidate;
+          break;
         }
       }
+      // 父楼层可能尚未加载（分页），此时暂时显示为根级，不猜测替代对象。
       if (parent == null || !visited.add(parent.replyId)) break;
       depth++;
       current = parent;

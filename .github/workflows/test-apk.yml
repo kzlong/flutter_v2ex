@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - fix/topic-network-diagnostics-v1.3.3
+      - fix/threaded-reply-explicit-floor
   workflow_dispatch:
 
 permissions:
@@ -31,6 +32,8 @@ jobs:
           cache: true
       - name: Dependencies
         run: flutter pub get
+      - name: Unit tests
+        run: flutter test
       - name: Static analysis (report only)
         continue-on-error: true
         run: flutter analyze --no-fatal-infos

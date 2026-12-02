@@ -36,4 +36,6 @@ class ReplyItem {
   List imgList = []; // image
   @HiveField(15)
   bool isMod = false; // 管理员
+  @HiveField(16)
+  int replyToFloorNumber = 0; // 正文明确引用的回复楼层，0 表示未识别
 }
