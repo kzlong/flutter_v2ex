@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter_v2ex/utils/topic_statistics.dart';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:html/parser.dart';
@@ -145,9 +146,7 @@ class TopicWebApi {
     final pureStr = timeParts.length > 1 ? timeParts.last : timeText;
     List pureStrList = pureStr.split('·');
     detailModel.createdTime = pureStrList[0].replaceFirst(' +08:00', '');
-    detailModel.visitorCount = pureStrList.length >= 2
-        ? pureStrList[1].replaceAll(RegExp(r'\D'), '')
-        : '';
+    detailModel.visitorCount = TopicStatistics.visits(timeText)?.toString() ?? '';
 
     /// APPEND EIDT MOVE
     var opActionNode = headerEl.querySelector('small');
@@ -272,27 +271,39 @@ class TopicWebApi {
       // var isHasTag = wrapperChildren.length > 2 &&
       //     wrapperChildren[2].querySelector('a.tag') != null;
 
-      for (final element in wrapperChildren) {
-        if (element.querySelector('div[id^="r_"].cell') != null) {
-          replyBoxDom = element;
-          break;
+      // Prefer the actual reply box; a wrapper may also contain topic cells.
+      replyBoxDom = document.querySelector('#Replies');
+      if (replyBoxDom == null) {
+        dom.Element? parent = document.querySelector('#Main .cell[id^="r_"]')?.parent;
+        while (parent != null && !parent.classes.contains('box')) {
+          parent = parent.parent;
+        }
+        replyBoxDom = parent;
+      }
+      if (replyBoxDom == null) {
+        for (final element in wrapperChildren) {
+          if (element.querySelector('div[id^="r_"].cell') != null) {
+            replyBoxDom = element;
+            break;
+          }
         }
       }
-      replyBoxDom ??= document.querySelector('#Replies') ??
-          document.querySelector('div.box[id="Replies"]') ??
-          document.querySelector('#Main .cell[id^="r_"]')?.parent;
 
       if (replyBoxDom != null) {
-        final replyInfoCell = replyBoxDom.querySelector('div.cell');
-        if (replyInfoCell != null) {
-          final replyInfoSpan = replyInfoCell.querySelector('span');
-          if (replyInfoSpan != null) {
-            final replyCountText = replyInfoSpan.text
-                .replaceAll(RegExp(r"\s+"), "")
-                .split('条回复')[0];
-            detailModel.replyCount = int.tryParse(replyCountText) ?? 0;
+        final infoCells = replyBoxDom.querySelectorAll('div.cell')
+            .where((cell) => !cell.id.startsWith('r_') &&
+                cell.querySelector('.reply_content') == null);
+        dom.Element? replyInfoCell;
+        for (final cell in infoCells) {
+          final count = TopicStatistics.replies(cell.text);
+          if (count != null) {
+            detailModel.replyCount = count;
+            replyInfoCell = cell;
+            break;
           }
-
+        }
+        replyInfoCell ??= replyBoxDom.querySelector('div.cell:not([id^="r_"])');
+        if (replyInfoCell != null) {
           int? extractTotalPage(dom.Element? scope) {
             if (scope == null) {
               return null;
@@ -399,6 +410,16 @@ class TopicWebApi {
         }
       }
     }
+    for (final reply in replies) {
+      if (reply.floorNumber > detailModel.replyCount) {
+        detailModel.replyCount = reply.floorNumber;
+      }
+    }
+    if (detailModel.replyCount < replies.length) {
+      detailModel.replyCount = replies.length;
+    }
+    final minimumPages = ((detailModel.replyCount - 1) ~/ 100) + 1;
+    if (minimumPages > detailModel.totalPage) detailModel.totalPage = minimumPages;
     detailModel.replyList = replies;
     return detailModel;
   }
