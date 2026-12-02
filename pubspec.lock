@@ -33,11 +33,9 @@ packages:
   appscheme:
     dependency: "direct main"
     description:
-      path: "."
-      ref: master
-      resolved-ref: "6c71b03782ea2e07875070938c5a3bbb0cebeac3"
-      url: "https://github.com/skeyboy/flutter-scheme.git"
-    source: git
+      path: "third_party/appscheme"
+      relative: true
+    source: path
     version: "1.0.7"
   args:
     dependency: transitive
