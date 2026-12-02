@@ -1,0 +1,22 @@
+name: Diagnose release certificate
+on:
+  push:
+    branches: [fix/release-signature-verification]
+permissions:
+  contents: read
+jobs:
+  certificate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect previous release signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -x
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          gh release download v1.3.3 --pattern "*arm64-v8a.apk" --dir previous-release
+          PREVIOUS=$(find previous-release -name "*.apk" -print -quit)
+          test -s "$PREVIOUS"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$PREVIOUS"
