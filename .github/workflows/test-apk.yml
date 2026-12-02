@@ -47,7 +47,7 @@ jobs:
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: vvex-test-apks-${{ github.ref_name }}-${{ github.run_number }}
+          name: vvex-test-apks-${{ github.run_number }}-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 14
