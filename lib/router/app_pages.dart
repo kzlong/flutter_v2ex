@@ -79,7 +79,13 @@ class AppPages {
       transition: Transition.cupertino,
     ),
     // 设置
-    CustomGetPage('/setting', const CouiSettingsPage()),
+    GetPage(
+      name: '/setting',
+      page: () => const CouiSettingsPage(),
+      opaque: false,
+      transition: Transition.noTransition,
+      transitionDuration: Duration.zero,
+    ),
     // 搜索
     CustomGetPage('/search', const SearchPage()),
     // 热议

@@ -4,6 +4,26 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.view.View
 import android.widget.Toast
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import com.itos.coui.dialog.Dialog
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -37,18 +57,10 @@ import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiTextStyle
-import com.itos.coui.topappbar.TopAppBar
+import com.itos.coui.topappbar.LargeTopAppBar
+import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugin.common.StandardMessageCodec
-import io.flutter.plugin.platform.PlatformView
-import io.flutter.plugin.platform.PlatformViewFactory
-
-class CouiSettingsFactory(private val messenger: BinaryMessenger) :
-    PlatformViewFactory(StandardMessageCodec.INSTANCE) {
-    override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
-        CouiSettingsView(context, messenger, viewId, (args as? Map<*, *>) ?: emptyMap<Any, Any>())
-}
 
 private fun Context.activityOwner(): FragmentActivity? {
     var current: Context = this
@@ -59,19 +71,22 @@ private fun Context.activityOwner(): FragmentActivity? {
     return current as? FragmentActivity
 }
 
-private class CouiSettingsView(
-    context: Context, messenger: BinaryMessenger, id: Int, initial: Map<*, *>
-) : PlatformView {
+internal class CouiSettingsContent(
+    context: Context, messenger: BinaryMessenger, id: Int, initial: Map<*, *>,
+    private val onNavigate: (String) -> Unit,
+) {
     private val channel = MethodChannel(messenger, "vvex/coui_settings/$id")
     private var snapshot by mutableStateOf(initial)
     private val busy = mutableStateMapOf<String, Boolean>()
     private var disposed = false
+    private var showConfirmation by mutableStateOf(false)
+    private var confirmationAction by mutableStateOf("clearCache")
     private val view = ComposeView(context).apply {
         this.id = View.generateViewId()
         val owner = requireNotNull(context.activityOwner()) { "Settings require FragmentActivity" }
         setViewTreeLifecycleOwner(owner)
         setViewTreeSavedStateRegistryOwner(owner)
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     }
 
     init {
@@ -85,14 +100,24 @@ private class CouiSettingsView(
             val density = LocalDensity.current.density
             val fontScale = ((snapshot["fontScale"] as? Number)?.toFloat() ?: 1f).coerceIn(.5f, 3f)
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
-                CouiTheme(darkTheme = snapshot["dark"] == true) {
+                val dark = if (snapshot["themeMode"] == "system") isSystemInDarkTheme()
+                    else snapshot["dark"] == true
+                SideEffect {
+                    context.activityOwner()?.let { activity ->
+                        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                        bars.isAppearanceLightStatusBars = !dark
+                        bars.isAppearanceLightNavigationBars = !dark
+                    }
+                }
+                CouiTheme(darkTheme = dark) {
                     SettingsContent()
                 }
             }
         }
+        view.post { request("ready", null, "ready") }
     }
 
-    private fun request(method: String, args: Any?, key: String) {
+    private fun request(method: String, args: Any?, key: String, onSuccess: (() -> Unit)? = null) {
         if (disposed || busy[key] == true) return
         busy[key] = true
         channel.invokeMethod(method, args, object : MethodChannel.Result {
@@ -100,6 +125,7 @@ private class CouiSettingsView(
                 if (disposed) return
                 busy.remove(key)
                 (result as? Map<*, *>)?.let { snapshot = it }
+                onSuccess?.invoke()
             }
             override fun error(code: String, message: String?, details: Any?) {
                 if (disposed) return
@@ -113,54 +139,85 @@ private class CouiSettingsView(
     private fun change(key: String, value: Boolean) =
         request("setBoolean", mapOf("key" to key, "value" to value), key)
 
-    private fun action(key: String) = request("action", key, "action:$key")
+    private fun action(key: String) {
+        when (key) {
+            "back", "nodesSort", "font", "displayMode" -> onNavigate(key)
+            "linkSettings" -> {
+                try {
+                    view.context.startActivity(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
+                        Uri.parse("package:${view.context.packageName}")))
+                } catch (_: Exception) {
+                    Toast.makeText(view.context, "无法打开系统设置", Toast.LENGTH_SHORT).show()
+                }
+            }
+            "clearCache", "logout" -> {
+                confirmationAction = key
+                showConfirmation = true
+            }
+        }
+    }
 
     @Composable
     private fun SettingsContent() {
         var showReplyMode by remember { mutableStateOf(false) }
-        ProvideCouiMenuBackdrop { windowSource ->
+        val listState = rememberLazyListState()
+        val density = LocalDensity.current
+        val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+            canScroll = { listState.canScrollForward || listState.canScrollBackward })
+        // The page is opaque and no longer transformed by Flutter. Avoid an
+        // always-on full-window offscreen buffer while no dialog is visible.
+        ProvideCouiMenuBackdrop(isolateContent = false) { windowSource ->
             Box(Modifier.fillMaxSize().then(windowSource)) {
-                // Flutter SafeArea consumes system bars outside this PlatformView.
                 Scaffold(
-                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
                     topBar = {
-                        TopAppBar(
-                            windowInsets = WindowInsets(0, 0, 0, 0),
+                        LargeTopAppBar(
+                            scrollBehavior = behavior,
                             title = { BasicText("设置", style = LocalCouiTextStyle.current) },
                             navigationIcon = {
-                                androidx.compose.foundation.text.BasicText(
-                                    "‹",
-                                    modifier = Modifier.size(48.dp)
+                                Box(
+                                    Modifier.size(48.dp)
                                         .semantics { contentDescription = "返回" }
-                                        .clickable(role = Role.Button) { action("back") }
-                                        .wrapContentSize(Alignment.Center),
-                                    style = LocalCouiTextStyle.current,
-                                )
+                                        .clickable(role = Role.Button) { action("back") },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(Icons.AutoMirrored.Outlined.ArrowBack, null,
+                                        Modifier.size(24.dp),
+                                        colorFilter = ColorFilter.tint(CouiTheme.colorScheme.onSurface))
+                                }
                             },
                         )
                     },
                 ) { padding ->
+                    val contentPadding = remember(behavior.state, padding, density) {
+                        behavior.state.contentPadding(padding, density)
+                    }
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
-                        contentPadding = padding,
+                        contentPadding = contentPadding,
                     ) {
                         item {
-                            SettingsGroup("常规设置", listOf(
-                                RowSpec("节点设置", "调整节点顺序", action = "nodesSort"),
-                                RowSpec("浏览器链接打开设置", "管理 V2EX 链接的默认打开方式", action = "linkSettings"),
-                                RowSpec("自动签到", "自动领取每日登录奖励", key = "autoSign"),
-                                RowSpec("使用应用内浏览器", "在应用内查看外部链接", key = "linkOpenInApp"),
-                                RowSpec("接收消息通知", "关闭后收到通知将不再提醒", key = "noticeOn"),
-                                RowSpec("侧滑返回", "页面任意位置右滑返回，重启生效", key = "sideslip"),
+                            SettingsGroup("阅读与显示", listOf(
+                                RowSpec("评论显示方式", if (snapshot["replyTreeMode"] == true) "树形" else "平铺", onClick = { showReplyMode = true }),
+                                RowSpec("字体大小", "调整应用与正文的文字大小", action = "font"),
+                                RowSpec("高亮楼主回复", "让楼主的回复更醒目", key = "highlightOp"),
+                                RowSpec("滑动时收起顶部栏", "为阅读留出更多空间", key = "expendAppBar"),
+                                RowSpec("屏幕帧率", action = "displayMode"),
                             ))
                         }
                         item {
-                            SettingsGroup("显示设置", listOf(
-                                RowSpec("字体设置", action = "font"),
-                                RowSpec("评论显示方式", if (snapshot["replyTreeMode"] == true) "树形" else "平铺", onClick = { showReplyMode = true }),
-                                RowSpec("屏幕帧率设置", action = "displayMode"),
-                                RowSpec("滑动时收起顶部栏", "在详情页收起顶部信息栏", key = "expendAppBar"),
-                                RowSpec("高亮楼主回复", "突出显示楼主发布的回复", key = "highlightOp"),
+                            SettingsGroup("浏览与通知", listOf(
+                                RowSpec("应用内浏览器", "在应用内查看外部链接", key = "linkOpenInApp"),
+                                RowSpec("默认打开链接", "管理 V2EX 链接的打开方式", action = "linkSettings"),
+                                RowSpec("消息通知", "收到新消息时提醒", key = "noticeOn"),
+                            ))
+                        }
+                        item {
+                            SettingsGroup("使用习惯", listOf(
+                                RowSpec("节点顺序", "调整首页节点的排列", action = "nodesSort"),
+                                RowSpec("自动签到", "领取每日登录奖励", key = "autoSign"),
+                                RowSpec("侧滑返回", "页面内右滑返回，重启生效", key = "sideslip"),
                             ))
                         }
                         item {
@@ -174,7 +231,8 @@ private class CouiSettingsView(
                         item { Spacer(Modifier.height(24.dp)) }
                     }
                 }
-                SingleChoiceDialog(
+            }
+            SingleChoiceDialog(
                     visible = showReplyMode,
                     title = "评论显示方式",
                     items = listOf(CouiSingleChoiceItem(false, "平铺"), CouiSingleChoiceItem(true, "树形")),
@@ -185,7 +243,23 @@ private class CouiSettingsView(
                     },
                     onDismissRequest = { showReplyMode = false },
                 )
-            }
+                Dialog(
+                    visible = showConfirmation,
+                    title = if (confirmationAction == "logout") "退出登录" else "清除缓存",
+                    message = if (confirmationAction == "logout") "确认退出当前账号？"
+                        else "清除图片及网络缓存？应用设置将保留。",
+                    onDismissRequest = { showConfirmation = false },
+                    dismissAction = CouiDialogAction("取消", { showConfirmation = false }),
+                    confirmAction = CouiDialogAction("确认", {
+                        val logout = confirmationAction == "logout"
+                        showConfirmation = false
+                        request("action", if (logout) "logoutConfirmed" else "clearCacheConfirmed",
+                            if (logout) "action:logout" else "action:clearCache") {
+                            if (logout) onNavigate("loggedOut")
+                            else Toast.makeText(view.context, "缓存已清除", Toast.LENGTH_SHORT).show()
+                        }
+                    }, style = CouiDialogActionStyle.Primary),
+                )
         }
     }
 
@@ -194,7 +268,7 @@ private class CouiSettingsView(
         Group(title = title) {
             rows.forEachIndexed { index, row ->
                 SettingsRow(row, index == 0 && rows.size > 1, index == rows.lastIndex && rows.size > 1)
-                if (index < rows.lastIndex) Divider()
+                if (index < rows.lastIndex) Divider(startIndent = 64.dp)
             }
         }
     }
@@ -224,6 +298,14 @@ private class CouiSettingsView(
         Item(
             modifier = modifier,
             contentPadding = contentPadding,
+            iconSize = 32.dp,
+            icon = {
+                val (image, color) = iconFor(row)
+                Box(Modifier.size(32.dp).background(color, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center) {
+                    Image(image, null, Modifier.size(19.dp), colorFilter = ColorFilter.tint(Color.White))
+                }
+            },
             enabled = !saving,
             onClick = if (key == null) ({ row.onClick?.invoke() ?: row.action?.let { action(it) } }) else null,
             title = { Text(text = row.title, kind = CouiTextKind.ItemTitle) },
@@ -239,11 +321,34 @@ private class CouiSettingsView(
         )
     }
 
-    override fun getView(): View = view
-    override fun dispose() {
+    fun getView(): View = view
+    fun dispose() {
         disposed = true
         channel.setMethodCallHandler(null)
         view.disposeComposition()
+    }
+}
+
+private fun iconFor(row: RowSpec): Pair<ImageVector, Color> {
+    val blue = Color(0xFF3287F7)
+    val purple = Color(0xFF8862E8)
+    val green = Color(0xFF28AD78)
+    val orange = Color(0xFFF3A333)
+    return when (row.key ?: row.action ?: "replyTreeMode") {
+        "font" -> Icons.Outlined.TextFields to purple
+        "replyTreeMode" -> Icons.Outlined.AccountTree to blue
+        "highlightOp" -> Icons.Outlined.Person to orange
+        "expendAppBar" -> Icons.Outlined.UnfoldLess to purple
+        "displayMode" -> Icons.Outlined.Speed to green
+        "linkOpenInApp" -> Icons.Outlined.Language to blue
+        "linkSettings" -> Icons.Outlined.Link to blue
+        "noticeOn" -> Icons.Outlined.Notifications to orange
+        "nodesSort" -> Icons.Outlined.Sort to purple
+        "autoSign" -> Icons.Outlined.CheckCircle to green
+        "sideslip" -> Icons.Outlined.TouchApp to blue
+        "clearCache" -> Icons.Outlined.DeleteOutline to orange
+        "logout" -> Icons.Outlined.Logout to Color(0xFFE65B5B)
+        else -> Icons.Outlined.Settings to blue
     }
 }
 
