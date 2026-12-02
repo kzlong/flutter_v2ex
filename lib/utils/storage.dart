@@ -156,6 +156,10 @@ class GStorage {
   double getReplyFs() => _box.read<double>(StoreKeys.replyFs.toString()) ?? 14;
 
   // 帖子评论显示模式：默认平铺
+  void Function() listenReplyTreeMode(void Function(bool) listener) =>
+      _box.listenKey(StoreKeys.replyTreeMode.toString(),
+          (value) => listener(value == true));
+
   setReplyTreeMode(bool value) =>
       _box.write(StoreKeys.replyTreeMode.toString(), value);
 

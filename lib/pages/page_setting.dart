@@ -24,6 +24,7 @@ class _SettingPageState extends State<SettingPage> {
   late String cacheSize = '';
   late bool expendAppBar = GStorage().getExpendAppBar();
   late bool noticeOn = GStorage().getNoticeOn();
+  late bool replyTreeMode = GStorage().getReplyTreeMode();
   late bool highlightOp = GStorage().getHighlightOp();
   late bool sideslip = GStorage().getSideslip();
   // 平台
@@ -253,6 +254,38 @@ class _SettingPageState extends State<SettingPage> {
             dense: false,
             onTap: () => Get.toNamed('/setFont'),
             title: const Text('字体设置'),
+          ),
+          ListTile(
+            title: const Text('评论显示方式'),
+            subtitle: Text(replyTreeMode ? '树形' : '平铺', style: subTitleStyle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final selected = await showDialog<bool>(
+                context: context,
+                builder: (context) => SimpleDialog(
+                  title: const Text('评论显示方式'),
+                  children: [
+                    for (final mode in [false, true])
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(context, mode),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(children: [
+                            Icon(mode ? Icons.account_tree_outlined : Icons.view_agenda_outlined),
+                            const SizedBox(width: 16),
+                            Expanded(child: Text(mode ? '树形' : '平铺')),
+                            if (mode == replyTreeMode)
+                              Icon(Icons.check, color: Theme.of(context).colorScheme.primary),
+                          ]),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+              if (!mounted || selected == null || selected == replyTreeMode) return;
+              setState(() => replyTreeMode = selected);
+              GStorage().setReplyTreeMode(selected);
+            },
           ),
           if (Platform.isAndroid)
             ListTile(

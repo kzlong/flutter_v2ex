@@ -80,6 +80,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   bool _paginationDemanded = false;
   bool _isLoadingMore = false;
   Worker? _topicSubscription;
+  VoidCallback? _replyTreeModeSubscription;
   final GlobalKey _globalKey = GlobalKey();
   GlobalKey listGlobalKey = GlobalKey(); // 获取pin时的滚动条高度
   late StreamController<bool> backToTopStream;
@@ -119,6 +120,15 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _replyTreeModeSubscription = GStorage().listenReplyTreeMode((value) {
+      if (!mounted || treeReplyMode == value) return;
+      _saveReadingProgress();
+      setState(() {
+        treeReplyMode = value;
+        _readingActivated = false;
+        _lastVisibleProgress = null;
+      });
+    });
 
     autoScrollController = AutoScrollController(
         viewportBoundaryGetter: () => Rect.fromLTRB(
@@ -993,6 +1003,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _requests.invalidate();
     _topicSubscription?.dispose();
+    _replyTreeModeSubscription?.call();
     _controller.dispose();
     autoScrollController.removeListener(_listen);
     autoScrollController.dispose();
@@ -1415,35 +1426,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                         ),
                       ),
                       pinned: true,
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: SegmentedButton<bool>(
-                            showSelectedIcon: false,
-                            segments: const [
-                              ButtonSegment<bool>(
-                                value: false,
-                                label: Text('平铺'),
-                                icon: Icon(Icons.view_agenda_outlined, size: 17),
-                              ),
-                              ButtonSegment<bool>(
-                                value: true,
-                                label: Text('树形'),
-                                icon: Icon(Icons.account_tree_outlined, size: 17),
-                              ),
-                            ],
-                            selected: {treeReplyMode},
-                            onSelectionChanged: (selection) {
-                              final value = selection.first;
-                              setState(() => treeReplyMode = value);
-                              GStorage().setReplyTreeMode(value);
-                            },
-                          ),
-                        ),
-                      ),
                     ),
                     if (!reverseSort && _loadedStartPage > 1)
                       SliverToBoxAdapter(
