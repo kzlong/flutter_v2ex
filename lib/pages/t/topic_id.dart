@@ -1514,8 +1514,9 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                             child: treeReplyMode && depth > 0
                                 ? Padding(
                                     padding: EdgeInsets.only(left: depth * 14.0),
-                                    child: Row(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    child: IntrinsicHeight(
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
                                       children: [
                                         CustomPaint(
                                           painter: _ReplyTreeLinePainter(
@@ -1525,6 +1526,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                                         ),
                                         Expanded(child: item),
                                       ],
+                                      ),
                                     ),
                                   )
                                 : item,
@@ -1622,7 +1624,7 @@ class _ReplyTreeLinePainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     final x = size.width / 2;
     final y = size.height / 2;
-    canvas.drawLine(Offset(x, 0), Offset(x, y), paint);
+    canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     canvas.drawLine(Offset(x, y), Offset(size.width, y), paint);
   }
 
