@@ -1,8 +1,11 @@
 name: Android APK test build
 
 on:
+  # Merge PRs into main (a merge creates a push to main) and pushes to the
+  # retained development branch both produce a test APK.
   push:
     branches:
+      - main
       - fix/topic-network-diagnostics-v1.3.3
   workflow_dispatch:
 
@@ -38,7 +41,7 @@ jobs:
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: vvex-v1.3.3-release-test-apks
+          name: vvex-test-apks-${{ github.ref_name }}-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 14
