@@ -1532,19 +1532,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                                 : item,
                           );
                         },
-                          // return ReplyListItem(
-                          //   reply: _replyList[index],
-                          //   topicId: _detailModel!.topicId,
-                          //   totalPage: _totalPage,
-                          //   key: UniqueKey(),
-                          //   queryReplyList:
-                          //       (replyMemberList, floorNumber, resultList, totalPage) =>
-                          //           queryReplyList(replyMemberList, floorNumber,
-                          //               resultList, _totalPage),
-                          //   source: 'topic',
-                          //   replyList: _replyList,
-                          // );
-                        },
                         // childCount: _replyList.length,
                       ),
                     ),
