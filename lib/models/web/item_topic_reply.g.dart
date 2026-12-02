@@ -32,13 +32,14 @@ class ReplyItemAdapter extends TypeAdapter<ReplyItem> {
       ..isChoose = fields[12] as bool
       ..replyMemberList = (fields[13] as List).cast<dynamic>()
       ..imgList = (fields[14] as List).cast<dynamic>()
-      ..isMod = fields[15] as bool;
+      ..isMod = fields[15] as bool
+      ..replyToFloorNumber = fields[16] as int? ?? 0;
   }
 
   @override
   void write(BinaryWriter writer, ReplyItem obj) {
     writer
-      ..writeByte(16)
+      ..writeByte(17)
       ..writeByte(0)
       ..write(obj.isOwner)
       ..writeByte(1)
@@ -70,7 +71,9 @@ class ReplyItemAdapter extends TypeAdapter<ReplyItem> {
       ..writeByte(14)
       ..write(obj.imgList)
       ..writeByte(15)
-      ..write(obj.isMod);
+      ..write(obj.isMod)
+      ..writeByte(16)
+      ..write(obj.replyToFloorNumber);
   }
 
   @override
