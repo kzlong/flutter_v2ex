@@ -2,7 +2,14 @@
 class ReplyTreeEntry {
   final int sourceIndex;
   final int depth;
-  const ReplyTreeEntry(this.sourceIndex, this.depth);
+  final List<bool> ancestorContinues;
+  final bool hasNextSibling;
+  final bool hasChildren;
+  const ReplyTreeEntry(this.sourceIndex, this.depth, {
+    this.ancestorContinues = const [],
+    this.hasNextSibling = false,
+    this.hasChildren = false,
+  });
 }
 
 class ReplyTreeInput {
@@ -49,12 +56,21 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
     }
   }
   final result = <ReplyTreeEntry>[];
-  final stack = roots.reversed.map((i) => ReplyTreeEntry(i, 0)).toList();
+  final stack = <ReplyTreeEntry>[
+    for (var i = roots.length - 1; i >= 0; i--)
+      ReplyTreeEntry(roots[i], 0,
+          hasNextSibling: i < roots.length - 1,
+          hasChildren: children[roots[i]]?.isNotEmpty ?? false),
+  ];
   while (stack.isNotEmpty) {
     final entry = stack.removeLast();
     result.add(entry);
-    for (final child in (children[entry.sourceIndex] ?? <int>[]).reversed) {
-      stack.add(ReplyTreeEntry(child, entry.depth + 1));
+    final siblings = children[entry.sourceIndex] ?? <int>[];
+    for (var i = siblings.length - 1; i >= 0; i--) {
+      stack.add(ReplyTreeEntry(siblings[i], entry.depth + 1,
+          ancestorContinues: [...entry.ancestorContinues, entry.hasNextSibling],
+          hasNextSibling: i < siblings.length - 1,
+          hasChildren: children[siblings[i]]?.isNotEmpty ?? false));
     }
   }
   return result;

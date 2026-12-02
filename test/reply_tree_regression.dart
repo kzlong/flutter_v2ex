@@ -1,4 +1,5 @@
 import '../lib/utils/reply_tree.dart';
+import '../lib/utils/topic_statistics.dart';
 
 void check(List<ReplyTreeInput> input, String expected) {
   final result = buildReplyTree(input);
@@ -12,6 +13,27 @@ void check(List<ReplyTreeInput> input, String expected) {
 }
 
 void main() {
+  void equal(Object? value, Object? expected) {
+    if (value != expected) throw StateError('Expected $expected, got $value');
+  }
+  equal(TopicStatistics.replies('97 条回复 • 2026-12-02'), 97);
+  equal(TopicStatistics.replies('1,234 replies • 2026'), 1234);
+  equal(TopicStatistics.replies('1 day ago'), null);
+  equal(TopicStatistics.visits('space2020 · 1 day ago · 5,878 views'), 5878);
+  equal(TopicStatistics.visits('at 9 小时前，1608 次点击'), 1608);
+  equal(TopicStatistics.visits('1 day ago'), null);
+  final geometry = buildReplyTree([
+    ReplyTreeInput(1, 0, 'a', []),
+    ReplyTreeInput(2, 1, 'b', []),
+    ReplyTreeInput(3, 2, 'c', []),
+    ReplyTreeInput(4, 1, 'd', []),
+  ]);
+  equal(geometry[0].hasChildren, true);
+  equal(geometry[1].hasNextSibling, true);
+  equal(geometry[2].ancestorContinues[1], true);
+  equal(geometry[3].hasNextSibling, false);
+  equal(geometry[3].hasChildren, false);
+
   // Topic 1261156: #10 mentions the unique author of #8; #11 replies to #10.
   check([
     ReplyTreeInput(8, 0, 'wfd0807', []),
@@ -44,6 +66,6 @@ void main() {
     ReplyTreeInput(3, 0, 'c', ['a', 'b']),
   ], '1:0,2:0,3:0');
   check([], '');
-  print('6 reply tree regression cases passed.');
+  print('Reply tree, connector geometry and statistics regressions passed.');
 }
 

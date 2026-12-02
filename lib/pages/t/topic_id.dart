@@ -1478,9 +1478,10 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                         (context, index) {
                           final entry = displayed[index];
                           final reply = _replyList[entry.sourceIndex];
-                          final depth = entry.depth.clamp(0, 6);
+                          final depth = entry.depth.clamp(0, 3);
                           final item = ReplyListItem(
                             reply: reply,
+                            compact: treeReplyMode,
                             topicId: _detailModel!.topicId,
                             totalPage: _totalPage,
                             key: ValueKey(reply.replyId),
@@ -1498,22 +1499,15 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                             key: ValueKey(reply.replyId),
                             controller: autoScrollController,
                             index: index,
-                            child: treeReplyMode && depth > 0
-                                ? Padding(
-                                    padding: EdgeInsets.only(left: depth * 14.0),
-                                    child: IntrinsicHeight(
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        CustomPaint(
-                                          painter: _ReplyTreeLinePainter(
-                                            Theme.of(context).colorScheme.outlineVariant,
-                                          ),
-                                          child: const SizedBox(width: 14),
-                                        ),
-                                        Expanded(child: item),
-                                      ],
-                                      ),
+                            child: treeReplyMode
+                                ? CustomPaint(
+                                    foregroundPainter: _ReplyTreeLinePainter(
+                                      Theme.of(context).colorScheme.outlineVariant,
+                                      entry,
+                                    ),
+                                    child: Padding(
+                                      padding: EdgeInsets.only(left: depth * 24.0),
+                                      child: item,
                                     ),
                                   )
                                 : item,
@@ -1588,23 +1582,41 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
 
 class _ReplyTreeLinePainter extends CustomPainter {
   final Color color;
-  _ReplyTreeLinePainter(this.color);
+  final ReplyTreeEntry entry;
+  _ReplyTreeLinePainter(this.color, this.entry);
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = 1.2
-      ..style = PaintingStyle.stroke;
-    final x = size.width / 2;
-    final y = size.height / 2;
-    canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    canvas.drawLine(Offset(x, y), Offset(size.width, y), paint);
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round;
+    final depth = entry.depth.clamp(0, 3);
+    const avatarY = 24.0;
+    double x(int level) => 26 + level * 24.0;
+    void vertical(int level, double top, double bottom) {
+      canvas.drawLine(Offset(x(level), top), Offset(x(level), bottom), paint);
+    }
+    // Continue an ancestor's rail only when it has another child branch.
+    for (var level = 0; level < depth - 1; level++) {
+      if (entry.ancestorContinues.length > level + 1 &&
+          entry.ancestorContinues[level + 1]) {
+        vertical(level, 0, size.height);
+      }
+    }
+    if (depth > 0 && entry.depth <= 3) {
+      vertical(depth - 1, 0, entry.hasNextSibling ? size.height : avatarY);
+      canvas.drawLine(Offset(x(depth - 1), avatarY),
+          Offset(x(depth) - 13, avatarY), paint);
+    }
+    if (entry.hasChildren && depth < 3) {
+      vertical(depth, 38, size.height);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _ReplyTreeLinePainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.color != color || oldDelegate.entry != entry;
 }
 
 class _MySliverPersistentHeaderDelegate extends SliverPersistentHeaderDelegate {

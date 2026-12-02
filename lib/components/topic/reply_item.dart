@@ -26,10 +26,12 @@ class ReplyListItem extends StatefulWidget {
     this.replyList,
     this.floorNumber,
     this.highlightVersion = 0,
+    this.compact = false,
     this.consumeHighlight,
     Key? key,
   }) : super(key: key);
 
+  final bool compact;
   final ReplyItem reply;
   final String? topicId;
   final dynamic queryReplyList;
@@ -161,6 +163,9 @@ class _ReplyListItemState extends State<ReplyListItem>
         break;
       case 6:
         showCopySheet();
+        break;
+      case 8:
+        thanksDialog();
         break;
       case 7:
         takePicture();
@@ -300,7 +305,7 @@ class _ReplyListItemState extends State<ReplyListItem>
                     context,
                     content(context),
                   ),
-                  Divider(
+                  if (!widget.compact) Divider(
                     indent: 55,
                     endIndent: 15,
                     height: 0.3,
@@ -341,6 +346,7 @@ class _ReplyListItemState extends State<ReplyListItem>
   }
 
   Widget content(context) {
+    if (widget.compact) return compactContent(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -477,6 +483,82 @@ class _ReplyListItemState extends State<ReplyListItem>
     );
   }
 
+  Widget compactContent(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            GestureDetector(
+              onTap: _openMember,
+              child: CAvatar(url: reply.avatar, size: 24),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: GestureDetector(
+                onTap: _openMember,
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                      text: reply.userName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: reply.isOwner || reply.isMod ? colors.primary : colors.onSurface,
+                      ),
+                    ),
+                    if (reply.isOwner) const TextSpan(text: ' OP'),
+                    if (reply.isMod) const TextSpan(text: ' MOD'),
+                    TextSpan(text: ' · ${reply.lastReplyTime} · ${reply.floorNumber}L',
+                        style: TextStyle(fontSize: 11, color: colors.outline)),
+                  ]),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ),
+            if (reply.favorites > 0)
+              InkWell(
+                onTap: reply.userName == loginUserName ? null : thanksDialog,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(reply.favoritesStatus ? Icons.favorite : Icons.favorite_border,
+                        size: 15, color: reply.favoritesStatus ? colors.primary : colors.outline),
+                    const SizedBox(width: 3),
+                    Text('${reply.favorites}', style: TextStyle(fontSize: 11, color: colors.outline)),
+                  ]),
+                ),
+              ),
+            IconButton(
+              tooltip: '回复操作',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.more_horiz, size: 18),
+              onPressed: showBottomSheet,
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 32, top: 2),
+          child: SelectionArea(
+            child: GestureDetector(
+              onTap: replyComment,
+              onLongPress: showBottomSheet,
+              child: HtmlRender(
+                htmlContent: reply.contentRendered,
+                imgList: reply.imgList,
+                fs: GStorage().getReplyFs(),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   void _openMember() {
     Get.toNamed('/member/${reply.userName}', parameters: {
       'memberAvatar': reply.avatar,
@@ -496,9 +578,11 @@ class _ReplyListItemState extends State<ReplyListItem>
           await Future.delayed(const Duration(milliseconds: 200));
           replyComment();
         },
-        onLongPress: () {},
+        onLongPress: showBottomSheet,
         child: Ink(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 0),
+          padding: widget.compact
+              ? const EdgeInsets.fromLTRB(14, 8, 10, 8)
+              : const EdgeInsets.fromLTRB(14, 12, 12, 0),
           child: child,
         ),
       ),
@@ -663,6 +747,12 @@ class _ReplyListItemState extends State<ReplyListItem>
   }
 
   void showBottomSheet() {
+    final menu = [
+      {'id': 1, 'title': '回复', 'leading': const Icon(Icons.reply)},
+      if (reply.userName != loginUserName)
+        {'id': 8, 'title': '感谢', 'leading': const Icon(Icons.favorite_border)},
+      ...sheetMenu,
+    ];
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -673,18 +763,18 @@ class _ReplyListItemState extends State<ReplyListItem>
             shrinkWrap: true,
             physics: const ClampingScrollPhysics(),
             //重要
-            itemCount: sheetMenu.length,
+            itemCount: menu.length,
             itemBuilder: (BuildContext context, int index) {
               return ListTile(
                 onTap: () {
                   Navigator.pop(context);
-                  menuAction(sheetMenu[index]['id']);
+                  menuAction(menu[index]['id']);
                 },
                 minLeadingWidth: 0,
                 iconColor: Theme.of(context).colorScheme.onSurface,
-                leading: sheetMenu[index]['leading'],
+                leading: menu[index]['leading'],
                 title: Text(
-                  sheetMenu[index]['title'],
+                  menu[index]['title'],
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               );
