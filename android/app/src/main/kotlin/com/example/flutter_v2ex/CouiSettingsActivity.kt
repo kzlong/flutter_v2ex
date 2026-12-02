@@ -16,7 +16,7 @@ class CouiSettingsActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val binding = NativeSettingsSessions.get(intent.getIntExtra("session", -1))
-        if (binding == null) {
+        if (binding == null || binding.closeRequested) {
             // The process may have been reclaimed while this window was stopped.
             finish()
             return
@@ -38,7 +38,7 @@ class CouiSettingsActivity : FragmentActivity() {
     override fun onDestroy() {
         content?.dispose()
         content = null
-        session?.activity = null
+        session?.let { if (it.activity?.get() === this) it.activity = null }
         super.onDestroy()
     }
 }

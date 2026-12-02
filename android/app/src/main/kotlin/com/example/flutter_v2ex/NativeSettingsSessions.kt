@@ -8,6 +8,7 @@ internal data class NativeSettingsSession(
     val messenger: BinaryMessenger,
     val state: Map<*, *>,
     var activity: WeakReference<CouiSettingsActivity>? = null,
+    var closeRequested: Boolean = false,
 )
 
 internal object NativeSettingsSessions {
@@ -15,5 +16,10 @@ internal object NativeSettingsSessions {
     fun add(session: NativeSettingsSession) { sessions[session.id] = session }
     fun get(id: Int): NativeSettingsSession? = sessions[id]
     fun remove(id: Int) { sessions.remove(id) }
-    fun close(id: Int) { sessions[id]?.activity?.get()?.finish() }
+    fun close(id: Int) {
+        sessions[id]?.let {
+            it.closeRequested = true
+            it.activity?.get()?.finish()
+        }
+    }
 }
