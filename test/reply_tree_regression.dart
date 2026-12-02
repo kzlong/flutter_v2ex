@@ -16,6 +16,7 @@ void main() {
   void equal(Object? value, Object? expected) {
     if (value != expected) throw StateError('Expected $expected, got $value');
   }
+
   equal(TopicStatistics.replies('97 条回复 • 2026-12-02'), 97);
   equal(TopicStatistics.replies('1,234 replies • 2026'), 1234);
   equal(TopicStatistics.replies('1 day ago'), null);
@@ -66,6 +67,35 @@ void main() {
     ReplyTreeInput(3, 0, 'c', ['a', 'b']),
   ], '1:0,2:0,3:0');
   check([], '');
+  // Topic 1204198: #17 mentions ovovovovo but mistypes #12 (keepfun).
+  // Both #13 and #14 belong to ovovovovo, so guessing a replacement is unsafe.
+  check([
+    const ReplyTreeInput(4, 0, 'naver1', []),
+    const ReplyTreeInput(12, 0, 'keepfun', []),
+    const ReplyTreeInput(13, 0, 'ovovovovo', []),
+    const ReplyTreeInput(14, 0, 'ovovovovo', ['naver1']),
+    const ReplyTreeInput(15, 13, 'florentino', [
+      'ovovovovo',
+    ], content: '@ovovovovo #13'),
+    const ReplyTreeInput(17, 12, 'CouleurApp', [
+      'ovovovovo',
+    ], content: '@ovovovovo #12'),
+    const ReplyTreeInput(24, 0, 'ovovovovo', ['CouleurApp']),
+    const ReplyTreeInput(25, 0, 'ovovovovo', ['florentino']),
+  ], '4:0,14:1,12:0,13:0,15:1,25:2,17:0,24:1');
+  // An agreeing explicit floor still disambiguates multiple posts by an author.
+  // An unrelated @mention elsewhere must not invalidate an explicit reference.
+  check([
+    const ReplyTreeInput(1, 0, 'Alice', []),
+    const ReplyTreeInput(2, 0, 'Alice', []),
+    const ReplyTreeInput(3, 1, 'bob', ['Alice'], content: '@ALICE #1'),
+    const ReplyTreeInput(4, 2, 'carol', ['bob'], content: '#2 也给 @bob 看'),
+  ], '1:0,3:1,2:0,4:1');
+  // A conflict must not silently fall back to even a unique mentioned author.
+  check([
+    const ReplyTreeInput(1, 0, 'alice', []),
+    const ReplyTreeInput(2, 0, 'bob', []),
+    const ReplyTreeInput(3, 1, 'carol', ['bob'], content: '@bob #1'),
+  ], '1:0,2:0,3:0');
   print('Reply tree, connector geometry and statistics regressions passed.');
 }
-

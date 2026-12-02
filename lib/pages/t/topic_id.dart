@@ -1194,12 +1194,13 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     ];
   }
 
-  // 只按评论正文中明确引用的 #楼层号 建立父子关系。
-  // 不再用 @用户名猜测父级，避免同一用户多次发言时串楼。
+  // 优先使用明确楼层，并核对紧邻该楼层的 @用户名；冲突时独立展示。
+  // 没有明确楼层时，仅在被 @用户此前只有一条评论时建立关联。
   List<ReplyTreeEntry> get _displayReplies => treeReplyMode
       ? buildReplyTree(_replyList.map((reply) => ReplyTreeInput(
           reply.floorNumber, reply.replyToFloorNumber, reply.userName,
           reply.replyMemberList.map((name) => name.toString()).toList(),
+          content: reply.content,
         )).toList())
       : List.generate(_replyList.length, (index) => ReplyTreeEntry(index, 0));
 

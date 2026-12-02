@@ -9,6 +9,7 @@ on:
       - fix/topic-network-diagnostics-v1.3.3
       - fix/threaded-reply-explicit-floor
       - fix/reply-tree-grouping
+      - fix/reply-reference-author-conflict
   workflow_dispatch:
 
 permissions:
