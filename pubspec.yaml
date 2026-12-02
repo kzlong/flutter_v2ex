@@ -105,7 +105,7 @@ dependencies:
     share_plus: ^12.0.1
 
     extended_tabs: ^5.0.0
-    extended_text_field: ^16.0.2
+    extended_text_field: 17.0.0
     extended_text_library: ^12.0.1
     sticky_headers: ^0.3.0+2
 
