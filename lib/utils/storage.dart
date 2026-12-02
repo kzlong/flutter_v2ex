@@ -23,6 +23,7 @@ enum StoreKeys {
   globalFs,
   htmlFs,
   replyFs,
+  replyTreeMode,
   tabs,
   autoUpdate,
   highlightOp,
@@ -153,6 +154,13 @@ class GStorage {
   setReplyFs(double value) => _box.write(StoreKeys.replyFs.toString(), value);
 
   double getReplyFs() => _box.read<double>(StoreKeys.replyFs.toString()) ?? 14;
+
+  // 帖子评论显示模式：默认平铺
+  setReplyTreeMode(bool value) =>
+      _box.write(StoreKeys.replyTreeMode.toString(), value);
+
+  bool getReplyTreeMode() =>
+      _box.read<bool>(StoreKeys.replyTreeMode.toString()) ?? false;
 
   // 首页tabs
   setTabs(List<TabModel> value) => _box.write(StoreKeys.tabs.toString(), value);
