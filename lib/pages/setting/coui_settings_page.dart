@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter_v2ex/service/native_settings_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -17,6 +18,7 @@ class CouiSettingsPage extends StatefulWidget {
 }
 
 class _CouiSettingsPageState extends State<CouiSettingsPage> {
+  final _preferences = NativeSettingsPreferences();
   MethodChannel? _channel;
   String _cacheSize = '';
   bool _disposed = false;
@@ -24,13 +26,7 @@ class _CouiSettingsPageState extends State<CouiSettingsPage> {
   Map<String, dynamic> _snapshot() {
     final storage = GStorage();
     return {
-      'autoSign': storage.getAutoSign(),
-      'linkOpenInApp': storage.getLinkOpenInApp(),
-      'noticeOn': storage.getNoticeOn(),
-      'sideslip': storage.getSideslip(),
-      'expendAppBar': storage.getExpendAppBar(),
-      'highlightOp': storage.getHighlightOp(),
-      'replyTreeMode': storage.getReplyTreeMode(),
+      ..._preferences.snapshot(),
       'loginStatus': storage.getLoginStatus(),
       'cacheSize': _cacheSize,
       'dark': Theme.of(context).brightness == Brightness.dark,
@@ -62,20 +58,7 @@ class _CouiSettingsPageState extends State<CouiSettingsPage> {
     if (!mounted || _disposed) return null;
     if (call.method == 'setBoolean') {
       final args = Map<String, dynamic>.from(call.arguments as Map);
-      final key = args['key'];
-      final value = args['value'];
-      if (value is! bool) throw PlatformException(code: 'INVALID_VALUE');
-      final storage = GStorage();
-      switch (key) {
-        case 'autoSign': await storage.setAutoSign(value); break;
-        case 'linkOpenInApp': await storage.setLinkOpenInApp(value); break;
-        case 'noticeOn': await storage.setNoticeOn(value); break;
-        case 'sideslip': await storage.setSideslip(value); break;
-        case 'expendAppBar': await storage.setExpendAppBar(value); break;
-        case 'highlightOp': await storage.setHighlightOp(value); break;
-        case 'replyTreeMode': await storage.setReplyTreeMode(value); break;
-        default: throw PlatformException(code: 'UNKNOWN_SETTING');
-      }
+      await _preferences.setBoolean(args['key'], args['value']);
       return mounted ? _snapshot() : null;
     }
     if (call.method == 'action') {
