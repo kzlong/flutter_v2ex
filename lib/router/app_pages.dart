@@ -8,7 +8,7 @@ import 'package:flutter_v2ex/pages/page_message.dart';
 import 'package:flutter_v2ex/pages/page_nodes.dart';
 import 'package:flutter_v2ex/pages/page_webview.dart';
 import 'package:flutter_v2ex/pages/page_login.dart';
-import 'package:flutter_v2ex/pages/page_setting.dart';
+import 'package:flutter_v2ex/pages/setting/coui_settings_page.dart';
 
 import 'package:flutter_v2ex/pages/t/topic_id.dart';
 import 'package:flutter_v2ex/pages/go/node_id.dart';
@@ -79,7 +79,7 @@ class AppPages {
       transition: Transition.cupertino,
     ),
     // 设置
-    CustomGetPage('/setting', const SettingPage()),
+    CustomGetPage('/setting', const CouiSettingsPage()),
     // 搜索
     CustomGetPage('/search', const SearchPage()),
     // 热议
