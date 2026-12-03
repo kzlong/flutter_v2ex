@@ -2,7 +2,6 @@
 import 'dart:io';
 import 'dart:async';
 import 'package:flutter_v2ex/utils/reply_tree.dart';
-import 'package:flutter_v2ex/components/topic/reply_thread_controls.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/service/page_request.dart';
 import 'package:flutter_v2ex/components/common/load_more_retry.dart';
@@ -66,7 +65,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   int _entryPage = 1;
   int _loadedStartPage = 1;
   final Map<String, int> _replyPages = {};
-  final Set<String> _collapsedReplyIds = {};
   final Set<int> _treeContextPages = {};
   bool _loadingTreeContext = false;
   bool _treeContextFailed = false;
@@ -165,7 +163,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
       reverseSort = false;
       _loadedStartPage = 1;
       _replyPages.clear();
-      _collapsedReplyIds.clear();
       _treeContextPages.clear();
       _loadingTreeContext = false;
       _treeContextFailed = false;
@@ -392,12 +389,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
         index < 0 ||
         index >= _replyList.length) {
       return false;
-    }
-    if (treeReplyMode && _collapsedReplyIds.isNotEmpty) {
-      setState(() => _collapsedReplyIds.clear());
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || topicId != id || ContentCache.scope != scope ||
-          interaction != _interactionVersion || index >= _replyList.length) return false;
     }
     final displayIndex = _displayReplies.indexWhere((entry) => entry.sourceIndex == index);
     if (displayIndex < 0) return false;
@@ -1216,7 +1207,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     ];
   }
 
-  // Cache the tree separately from its collapsed presentation.
+  // Cache grouping while keeping every reply visible.
   List<ReplyTreeEntry> get _treeEntries {
     if (!identical(_treeSource, _replyList) || _treeSourceLength != _replyList.length) {
       _treeSource = _replyList;
@@ -1231,10 +1222,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   }
 
   List<ReplyTreeEntry> get _displayReplies => treeReplyMode
-      ? visibleReplyTree(_treeEntries, {
-          for (var i = 0; i < _replyList.length; i++)
-            if (_collapsedReplyIds.contains(_replyList[i].replyId)) i,
-        })
+      ? _treeEntries
       : List.generate(_replyList.length, (index) => ReplyTreeEntry(index, 0));
 
   Set<int> get _knownTreePages => {
@@ -1603,32 +1591,10 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                                     foregroundPainter: _ReplyTreeLinePainter(
                                       Theme.of(context).colorScheme.outlineVariant,
                                       entry,
-                                      collapsed: _collapsedReplyIds.contains(reply.replyId),
                                     ),
                                     child: Padding(
                                       padding: EdgeInsets.only(left: depth * 24.0),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          item,
-                                          ReplyThreadControls(
-                                            entry: entry,
-                                            collapsed: _collapsedReplyIds.contains(reply.replyId),
-                                            onToggle: () {
-                                              _saveReadingProgress();
-                                              setState(() {
-                                                if (!_collapsedReplyIds.remove(reply.replyId)) {
-                                                  _collapsedReplyIds.add(reply.replyId);
-                                                }
-                                                _readingActivated = false;
-                                              });
-                                            },
-                                            onContext: () => queryReplyList(
-                                              reply.replyMemberList, reply.floorNumber,
-                                              [reply], _totalPage),
-                                          ),
-                                        ],
-                                      ),
+                                      child: item,
                                     ),
                                   )
                                 : item,
@@ -1704,8 +1670,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
 class _ReplyTreeLinePainter extends CustomPainter {
   final Color color;
   final ReplyTreeEntry entry;
-  final bool collapsed;
-  _ReplyTreeLinePainter(this.color, this.entry, {this.collapsed = false});
+  _ReplyTreeLinePainter(this.color, this.entry);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1731,14 +1696,14 @@ class _ReplyTreeLinePainter extends CustomPainter {
       canvas.drawLine(Offset(x(depth - 1), avatarY),
           Offset(x(depth) - 13, avatarY), paint);
     }
-    if (entry.hasChildren && !collapsed && depth < 3) {
+    if (entry.hasChildren && depth < 3) {
       vertical(depth, 38, size.height);
     }
   }
 
   @override
   bool shouldRepaint(covariant _ReplyTreeLinePainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.entry != entry || oldDelegate.collapsed != collapsed;
+      oldDelegate.color != color || oldDelegate.entry != entry;
 }
 
 class _MySliverPersistentHeaderDelegate extends SliverPersistentHeaderDelegate {

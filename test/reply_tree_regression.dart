@@ -108,15 +108,6 @@ void main() {
   equal(inferred.inferred, true);
   equal(inferred.referenceConflict, true);
   equal(conversation[1].descendantCount, 2);
-  equal(
-    visibleReplyTree(conversation, {1}).map((e) => e.sourceIndex).join(','),
-    '0,1,4',
-  );
-  equal(
-    visibleReplyTree(conversation, {2}).map((e) => e.sourceIndex).join(','),
-    '0,1,2,4',
-  );
-  equal(visibleReplyTree(conversation, {}).length, 5);
   final missing = buildReplyTree([
     const ReplyTreeInput(10, 0, 'alice', []),
     const ReplyTreeInput(20, 4, 'bob', ['alice'], content: '@alice #4'),

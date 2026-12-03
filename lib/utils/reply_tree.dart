@@ -152,19 +152,3 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
   }
   return result;
 }
-
-/// Hide a collapsed comment's descendants while keeping the comment visible.
-List<ReplyTreeEntry> visibleReplyTree(
-  List<ReplyTreeEntry> entries,
-  Set<int> collapsed,
-) {
-  final visible = <ReplyTreeEntry>[];
-  int? hiddenBelow;
-  for (final entry in entries) {
-    if (hiddenBelow != null && entry.depth > hiddenBelow) continue;
-    hiddenBelow = null;
-    visible.add(entry);
-    if (collapsed.contains(entry.sourceIndex)) hiddenBelow = entry.depth;
-  }
-  return visible;
-}

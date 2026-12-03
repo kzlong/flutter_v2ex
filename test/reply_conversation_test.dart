@@ -16,8 +16,6 @@ import 'package:flutter_v2ex/components/topic/reply_item.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/utils/storage.dart';
 
-import 'package:flutter_v2ex/components/topic/reply_thread_controls.dart';
-
 ReplyItem reply(int floor, String author, {String? target, int parent = 0}) =>
     ReplyItem()
       ..replyId = 'r' + floor.toString()
@@ -163,7 +161,7 @@ void main() {
   }
 
   testWidgets(
-    'collapse hides descendants, preserves siblings and expands on resume',
+    'all replies remain expanded without inference labels or fold controls',
     (tester) async {
       response = (_) async => page(1)..totalPage = 1;
       await ContentCache.write(
@@ -175,22 +173,36 @@ void main() {
         const ReadingProgress(replyId: 'r3', floorNumber: 3, page: 1),
       );
       await mount(tester);
-      expect(find.text('推断回复 #2'), findsOneWidget);
-      await tester.ensureVisible(find.text('收起 1 条回复'));
-      await tester.tap(find.text('收起 1 条回复'));
-      await settle(tester);
-      expect(find.text('展开 1 条回复'), findsOneWidget);
+      for (final floor in [1, 2, 3, 4]) {
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is ReplyListItem && w.reply.floorNumber == floor,
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(find.textContaining('推断回复'), findsNothing);
+      expect(find.textContaining('引用楼层不一致'), findsNothing);
       expect(
-        find.byWidgetPredicate(
-          (w) => w is ReplyListItem && w.reply.floorNumber == 3,
-        ),
-        findsNothing,
+        find
+            .textContaining('条回复')
+            .evaluate()
+            .where(
+              (e) =>
+                  e.widget is Text &&
+                  RegExp(r'展开|收起').hasMatch((e.widget as Text).data ?? ''),
+            ),
+        isEmpty,
+      );
+      final parent = find.byWidgetPredicate(
+        (w) => w is ReplyListItem && w.reply.floorNumber == 2,
+      );
+      final child = find.byWidgetPredicate(
+        (w) => w is ReplyListItem && w.reply.floorNumber == 3,
       );
       expect(
-        find.byWidgetPredicate(
-          (w) => w is ReplyListItem && w.reply.floorNumber == 4,
-        ),
-        findsOneWidget,
+        tester.getTopLeft(child).dx,
+        greaterThan(tester.getTopLeft(parent).dx),
       );
       await tester.ensureVisible(find.text('继续阅读'));
       await tester.tap(find.text('继续阅读'));
@@ -201,7 +213,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('展开 1 条回复'), findsNothing);
       expect(requests, [1]);
       expect(tester.takeException(), isNull);
       await unmount(tester);
@@ -236,11 +247,26 @@ void main() {
         await settle(tester);
         if (cancel) {
           expect(find.text('加载完整讨论，补全跨页回复'), findsOneWidget);
-          expect(find.text('收起 3 条回复'), findsNothing);
+          expect(
+            tester
+                .widget<SliverList>(find.byType(SliverList))
+                .delegate
+                .estimatedChildCount,
+            4,
+          );
         } else {
           expect(find.text('加载完整讨论，补全跨页回复'), findsNothing);
+          expect(
+            tester
+                .widget<SliverList>(find.byType(SliverList))
+                .delegate
+                .estimatedChildCount,
+            6,
+          );
           await tester.scrollUntilVisible(
-            find.text('收起 3 条回复'),
+            find.byWidgetPredicate(
+              (w) => w is ReplyListItem && w.reply.floorNumber == 102,
+            ),
             500,
             scrollable: find
                 .descendant(
@@ -251,10 +277,13 @@ void main() {
             maxScrolls: 20,
           );
           await settle(tester);
-          final controls = tester.widgetList<ReplyThreadControls>(
-            find.byType(ReplyThreadControls),
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is ReplyListItem && w.reply.floorNumber == 102,
+            ),
+            findsOneWidget,
           );
-          expect(controls.any((w) => w.entry.descendantCount == 3), isTrue);
+          expect(find.textContaining('推断回复'), findsNothing);
         }
         expect(tester.takeException(), isNull);
         await unmount(tester);
