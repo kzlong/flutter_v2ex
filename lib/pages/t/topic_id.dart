@@ -65,6 +65,9 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   int _entryPage = 1;
   int _loadedStartPage = 1;
   final Map<String, int> _replyPages = {};
+  List<ReplyItem>? _treeSource;
+  int _treeSourceLength = -1;
+  List<ReplyTreeEntry> _treeCache = const [];
   final GlobalKey _readingViewportKey = GlobalKey();
   ReadingProgress? _lastVisibleProgress;
   ReadingProgress? _resumeProgress;
@@ -315,7 +318,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     int? firstIndex;
     final displayed = _displayReplies;
     for (final entry in autoScrollController.tagMap.entries) {
-      if (entry.key < 0 || entry.key >= _replyList.length) continue;
+      if (entry.key < 0 || entry.key >= displayed.length) continue;
       final box = entry.value.context.findRenderObject();
       if (box is! RenderBox || !box.hasSize || !box.attached) continue;
       final y = box.localToGlobal(Offset.zero).dy;
@@ -325,7 +328,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
         firstIndex = entry.key;
       }
     }
-    if (firstIndex == null) return null;
+    if (firstIndex == null || firstIndex >= displayed.length) return null;
     final reply = _replyList[displayed[firstIndex].sourceIndex];
     if (reply.floorNumber <= 0) return null;
     return ReadingProgress(
@@ -1194,13 +1197,22 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     ];
   }
 
-  // 只按评论正文中明确引用的 #楼层号 建立父子关系。
-  // 不再用 @用户名猜测父级，避免同一用户多次发言时串楼。
+  // Cache grouping while keeping every reply visible.
+  List<ReplyTreeEntry> get _treeEntries {
+    if (!identical(_treeSource, _replyList) || _treeSourceLength != _replyList.length) {
+      _treeSource = _replyList;
+      _treeSourceLength = _replyList.length;
+      _treeCache = buildReplyTree(_replyList.map((reply) => ReplyTreeInput(
+        reply.floorNumber, reply.replyToFloorNumber, reply.userName,
+        reply.replyMemberList.map((name) => name.toString()).toList(),
+        content: reply.content,
+      )).toList());
+    }
+    return _treeCache;
+  }
+
   List<ReplyTreeEntry> get _displayReplies => treeReplyMode
-      ? buildReplyTree(_replyList.map((reply) => ReplyTreeInput(
-          reply.floorNumber, reply.replyToFloorNumber, reply.userName,
-          reply.replyMemberList.map((name) => name.toString()).toList(),
-        )).toList())
+      ? _treeEntries
       : List.generate(_replyList.length, (index) => ReplyTreeEntry(index, 0));
 
   Widget showRes() {
@@ -1456,7 +1468,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                       ),
                     SliverList(
                       delegate: SliverChildBuilderDelegate(
-                        childCount: _replyList.length,
+                        childCount: displayed.length,
                         (context, index) {
                           final entry = displayed[index];
                           final reply = _replyList[entry.sourceIndex];
@@ -1648,3 +1660,4 @@ class _MySliverPersistentHeaderDelegate extends SliverPersistentHeaderDelegate {
     return true;
   }
 }
+
