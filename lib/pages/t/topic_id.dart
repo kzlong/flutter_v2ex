@@ -65,9 +65,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   int _entryPage = 1;
   int _loadedStartPage = 1;
   final Map<String, int> _replyPages = {};
-  final Set<int> _treeContextPages = {};
-  bool _loadingTreeContext = false;
-  bool _treeContextFailed = false;
   List<ReplyItem>? _treeSource;
   int _treeSourceLength = -1;
   List<ReplyTreeEntry> _treeCache = const [];
@@ -163,9 +160,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
       reverseSort = false;
       _loadedStartPage = 1;
       _replyPages.clear();
-      _treeContextPages.clear();
-      _loadingTreeContext = false;
-      _treeContextFailed = false;
       _readingActivated = false;
       _isJumping = false;
       _resetReadingProgress();
@@ -428,7 +422,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
       {ReadingProgress? progress,
       bool latest = false,
       bool earlier = false}) async {
-    if (_isJumping || _loadingTreeContext || _detailModel == null) return;
+    if (_isJumping || _detailModel == null) return;
     if (progress != null) {
       final index = progress.indexIn(_replyList);
       if (index != null &&
@@ -507,8 +501,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
             _loadedStartPage = page;
           } else {
             _replyList = incoming;
-            _treeContextPages.clear();
-            _treeContextFailed = false;
             _replyPages.removeWhere(
                 (key, _) => !incoming.any((r) => r.replyId == key));
             _entryPage = page;
@@ -577,7 +569,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
       bool reversed = false,
       bool prefetch = false,
       bool userRefresh = false}) {
-    if (_isJumping || _loadingTreeContext) return Future.value();
+    if (_isJumping) return Future.value();
     if (ContentCache.scope != _progressScope) {
       _readingActivated = false;
       _resetReadingProgress();
@@ -623,8 +615,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
         setState(() {
           _detailModel = model;
           if (refresh || _replyList.isEmpty) {
-            _treeContextPages.clear();
-            _treeContextFailed = false;
             _replyList = replies;
             _loadedStartPage = page;
             _replyPages.clear();
@@ -1225,65 +1215,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
       ? _treeEntries
       : List.generate(_replyList.length, (index) => ReplyTreeEntry(index, 0));
 
-  Set<int> get _knownTreePages => {
-    ..._replyPages.values, ..._treeContextPages, _entryPage,
-  };
-
-  Future<void> _loadTreeContext() async {
-    if (_loadingTreeContext || _isJumping || _requests.isRunning || _detailModel == null) return;
-    final id = topicId;
-    final account = ContentCache.scope;
-    final total = _totalPage;
-    await _requests.run((generation) async {
-      bool active() => mounted && topicId == id &&
-          ContentCache.scope == account && _requests.accepts(generation);
-      if (!active()) return;
-      _saveReadingProgress();
-      setState(() {
-        _loadingTreeContext = true;
-        _treeContextFailed = false;
-        _readingActivated = false;
-      });
-      try {
-        for (var page = 1; page <= total; page++) {
-          if (!active()) return;
-          if (_knownTreePages.contains(page)) continue;
-          final model = await _fetchPage(id, page);
-          if (!active()) return;
-          setState(() {
-            final byId = {for (final reply in _replyList) reply.replyId: reply};
-            for (final reply in model.replyList) {
-              byId[reply.replyId] = reply;
-              _replyPages[reply.replyId] = page;
-            }
-            _replyList = byId.values.toList()
-              ..sort((a, b) => reverseSort
-                  ? b.floorNumber.compareTo(a.floorNumber)
-                  : a.floorNumber.compareTo(b.floorNumber));
-            _treeContextPages.add(page);
-          });
-        }
-        if (!active()) return;
-        setState(() {
-          _loadedStartPage = 1;
-          _entryPage = 1;
-          _currentPage = reverseSort ? 0 : total;
-        });
-      } catch (_) {
-        if (active()) setState(() => _treeContextFailed = true);
-      } finally {
-        if (mounted && topicId == id && _requests.accepts(generation)) {
-          setState(() => _loadingTreeContext = false);
-        }
-      }
-    });
-  }
-
-  void _cancelTreeContext() {
-    _requests.invalidate();
-    setState(() => _loadingTreeContext = false);
-  }
-
   Widget showRes() {
     final displayed = _displayReplies;
     return LoadMoreRetry(
@@ -1479,7 +1410,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                                       size: 19,
                                     ),
                                     onPressed: () => setState(() {
-                                      if (_isJumping || _loadingTreeContext) return;
+                                      if (_isJumping) return;
                                       _saveReadingProgress();
                                       _readingActivated = false;
                                       reverseSort = !reverseSort;
@@ -1508,30 +1439,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                       ),
                       pinned: true,
                     ),
-                    if (treeReplyMode && (_loadingTreeContext || _treeContextFailed ||
-                        _knownTreePages.length < _totalPage))
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: TextButton.icon(
-                                  onPressed: _loadingTreeContext || _isJumping || _requests.isRunning
-                                      ? null : _loadTreeContext,
-                                  icon: const Icon(Icons.forum_outlined, size: 16),
-                                  label: Text(_loadingTreeContext
-                                      ? '正在补全讨论（' + _knownTreePages.length.toString() + '/' + _totalPage.toString() + ' 页）'
-                                      : _treeContextFailed ? '部分讨论未加载，点击重试'
-                                      : '加载完整讨论，补全跨页回复'),
-                                ),
-                              ),
-                              if (_loadingTreeContext)
-                                TextButton(onPressed: _cancelTreeContext, child: const Text('停止')),
-                            ],
-                          ),
-                        ),
-                      ),
                     if (!reverseSort && _loadedStartPage > 1)
                       SliverToBoxAdapter(
                         child: Container(

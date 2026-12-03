@@ -219,101 +219,51 @@ void main() {
     },
   );
 
-  for (final cancel in [false, true]) {
-    testWidgets(
-      'complete discussion loads missing pages and isolates cancellation ($cancel)',
-      (tester) async {
-        final pending = Completer<TopicDetailModel>();
-        response = (p) async {
-          if (p == 2) return pending.future;
-          final model = page(1);
-          model.replyList.first.contentRendered =
-              '<div style="height: 5000px">长评论防止自动预加载</div>';
-          return model;
-        };
-        await mount(tester);
-        expect(requests, [1]);
-        final load = find.text('加载完整讨论，补全跨页回复');
-        await tester.ensureVisible(load);
-        await tester.tap(load);
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(requests, [1, 2]);
-        expect(find.text('停止'), findsOneWidget);
-        if (cancel) {
-          await tester.tap(find.text('停止'));
-          await settle(tester);
-        }
-        pending.complete(page(2));
-        await settle(tester);
-        if (cancel) {
-          expect(find.text('加载完整讨论，补全跨页回复'), findsOneWidget);
-          expect(
-            tester
-                .widget<SliverList>(find.byType(SliverList))
-                .delegate
-                .estimatedChildCount,
-            4,
-          );
-        } else {
-          expect(find.text('加载完整讨论，补全跨页回复'), findsNothing);
-          expect(
-            tester
-                .widget<SliverList>(find.byType(SliverList))
-                .delegate
-                .estimatedChildCount,
-            6,
-          );
-          await tester.scrollUntilVisible(
-            find.byWidgetPredicate(
-              (w) => w is ReplyListItem && w.reply.floorNumber == 102,
-            ),
-            500,
-            scrollable: find
-                .descendant(
-                  of: find.byType(CustomScrollView),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-            maxScrolls: 20,
-          );
-          await settle(tester);
-          expect(
-            find.byWidgetPredicate(
-              (w) => w is ReplyListItem && w.reply.floorNumber == 102,
-            ),
-            findsOneWidget,
-          );
-          expect(find.textContaining('推断回复'), findsNothing);
-        }
-        expect(tester.takeException(), isNull);
-        await unmount(tester);
-      },
-    );
-  }
-
   testWidgets(
-    'failed discussion load can retry without duplicating earlier replies',
+    'normal scrolling loads the next page and updates grouping without extra controls',
     (tester) async {
-      var fail = true;
       response = (p) async {
-        if (p == 2 && fail) throw StateError('offline');
         final model = page(p);
         if (p == 1) {
           model.replyList.first.contentRendered =
-              '<div style="height: 5000px">长评论防止自动预加载</div>';
+              '<div style="height: 5000px">长评论用于验证原有滚动加载</div>';
         }
         return model;
       };
       await mount(tester);
-      await tester.ensureVisible(find.text('加载完整讨论，补全跨页回复'));
-      await tester.tap(find.text('加载完整讨论，补全跨页回复'));
+      expect(requests, [1]);
+      expect(find.textContaining('加载完整讨论'), findsNothing);
+      expect(find.textContaining('补全跨页'), findsNothing);
+      final controller = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!;
+      controller.jumpTo(controller.position.maxScrollExtent - 100);
       await settle(tester);
-      expect(find.text('部分讨论未加载，点击重试'), findsOneWidget);
-      fail = false;
-      await tester.tap(find.text('部分讨论未加载，点击重试'));
+      expect(requests, [1, 2]);
+      expect(
+        tester
+            .widget<SliverList>(find.byType(SliverList))
+            .delegate
+            .estimatedChildCount,
+        6,
+      );
+      controller.jumpTo(controller.position.maxScrollExtent);
       await settle(tester);
-      expect(requests, [1, 2, 2]);
-      expect(find.text('部分讨论未加载，点击重试'), findsNothing);
+      final parent = find.byWidgetPredicate(
+        (w) => w is ReplyListItem && w.reply.floorNumber == 3,
+      );
+      final child = find.byWidgetPredicate(
+        (w) => w is ReplyListItem && w.reply.floorNumber == 102,
+      );
+      expect(parent, findsOneWidget);
+      expect(child, findsOneWidget);
+      expect(
+        tester.getTopLeft(child).dx,
+        greaterThan(tester.getTopLeft(parent).dx),
+      );
+      expect(find.textContaining('加载完整讨论'), findsNothing);
+      expect(find.textContaining('推断回复'), findsNothing);
+      expect(find.textContaining('收起 '), findsNothing);
       expect(tester.takeException(), isNull);
       await unmount(tester);
     },
