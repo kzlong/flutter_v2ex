@@ -34,8 +34,8 @@ jobs:
           cache: true
       - name: Dependencies
         run: flutter pub get
-      - name: Reply reference unit tests
-        run: flutter test test/reply_reference_test.dart
+      - name: Comment tree and reading interaction tests
+        run: flutter test test/reply_reference_test.dart test/reply_conversation_test.dart test/reading_resume_test.dart
       - name: Reply tree regression tests
         run: dart test/reply_tree_regression.dart
       - name: Static analysis (report only)
