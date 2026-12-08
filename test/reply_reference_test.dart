@@ -2,12 +2,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_v2ex/utils/reply_reference.dart';
 
 void main() {
+  group('ReplyReference.extractAuthorsForFloor', () {
+    test('reads the author paired with the referenced floor', () {
+      expect(
+        ReplyReference.extractAuthorsForFloor('@ovovovovo #12', floor: 12),
+        {'ovovovovo'},
+      );
+    });
+
+    test('normalizes case, whitespace and leading zeroes', () {
+      expect(ReplyReference.extractAuthorsForFloor('@Alice\n# 04', floor: 4), {
+        'alice',
+      });
+    });
+
+    test('ignores unrelated mentions and other floors', () {
+      expect(
+        ReplyReference.extractAuthorsForFloor(
+          '#4 这条也给 @bob 看，@carol #2',
+          floor: 4,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('collects repeated references without duplicate authors', () {
+      expect(
+        ReplyReference.extractAuthorsForFloor(
+          '@Alice #4 @alice #4 @bob #4',
+          floor: 4,
+        ),
+        {'alice', 'bob'},
+      );
+    });
+  });
+
   group('ReplyReference.extractFloor', () {
     test('reads an explicit floor after an @mention', () {
-      expect(
-        ReplyReference.extractFloor('@alice #4 说得对', currentFloor: 8),
-        4,
-      );
+      expect(ReplyReference.extractFloor('@alice #4 说得对', currentFloor: 8), 4);
     });
 
     test('reads a floor at the beginning of the body', () {
@@ -34,10 +66,7 @@ void main() {
     });
 
     test('does not treat an inline C# number as a floor reference', () {
-      expect(
-        ReplyReference.extractFloor('我在用 C#11', currentFloor: 20),
-        isNull,
-      );
+      expect(ReplyReference.extractFloor('我在用 C#11', currentFloor: 20), isNull);
     });
   });
 }

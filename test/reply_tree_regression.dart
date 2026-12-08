@@ -16,6 +16,7 @@ void main() {
   void equal(Object? value, Object? expected) {
     if (value != expected) throw StateError('Expected $expected, got $value');
   }
+
   equal(TopicStatistics.replies('97 条回复 • 2026-12-02'), 97);
   equal(TopicStatistics.replies('1,234 replies • 2026'), 1234);
   equal(TopicStatistics.replies('1 day ago'), null);
@@ -41,13 +42,13 @@ void main() {
     ReplyTreeInput(10, 0, 'Yharnam', ['wfd0807']),
     ReplyTreeInput(11, 0, 'wfd0807', ['Yharnam']),
   ], '8:0,10:1,11:2,9:0');
-  // Multiple previous replies from an author do not identify a unique parent.
+  // A username-only reply follows that author's latest earlier post.
   check([
     ReplyTreeInput(2, 0, 'goodSleep', []),
     ReplyTreeInput(4, 0, 'goodSleep', []),
     ReplyTreeInput(41, 4, 'myarsenal', ['goodSleep']),
     ReplyTreeInput(60, 0, 'chatseek', ['goodSleep']),
-  ], '2:0,4:0,41:1,60:0');
+  ], '2:0,4:0,41:1,60:1');
   // Missing explicit parent stays a root even when a mentioned author is loaded.
   check([
     ReplyTreeInput(10, 0, 'alice', []),
@@ -66,6 +67,161 @@ void main() {
     ReplyTreeInput(3, 0, 'c', ['a', 'b']),
   ], '1:0,2:0,3:0');
   check([], '');
+  // Topic 1204198: #17 conflicts with #12; infer #14 by the paired @author.
+  check([
+    const ReplyTreeInput(4, 0, 'naver1', []),
+    const ReplyTreeInput(12, 0, 'keepfun', []),
+    const ReplyTreeInput(13, 0, 'ovovovovo', []),
+    const ReplyTreeInput(14, 0, 'ovovovovo', ['naver1']),
+    const ReplyTreeInput(15, 13, 'florentino', [
+      'ovovovovo',
+    ], content: '@ovovovovo #13'),
+    const ReplyTreeInput(17, 12, 'CouleurApp', [
+      'ovovovovo',
+    ], content: '@ovovovovo #12'),
+    const ReplyTreeInput(24, 0, 'ovovovovo', ['CouleurApp']),
+    const ReplyTreeInput(25, 0, 'ovovovovo', ['florentino']),
+  ], '4:0,14:1,17:2,24:3,12:0,13:0,15:1,25:2');
+  // An agreeing explicit floor still disambiguates multiple posts by an author.
+  // An unrelated @mention elsewhere must not invalidate an explicit reference.
+  check([
+    const ReplyTreeInput(1, 0, 'Alice', []),
+    const ReplyTreeInput(2, 0, 'Alice', []),
+    const ReplyTreeInput(3, 1, 'bob', ['Alice'], content: '@ALICE #1'),
+    const ReplyTreeInput(4, 2, 'carol', ['bob'], content: '#2 也给 @bob 看'),
+  ], '1:0,3:1,2:0,4:1');
+  // Conflicting references may fall back to @author, explicitly marked inferred.
+  check([
+    const ReplyTreeInput(1, 0, 'alice', []),
+    const ReplyTreeInput(2, 0, 'bob', []),
+    const ReplyTreeInput(3, 1, 'carol', ['bob'], content: '@bob #1'),
+  ], '1:0,2:0,3:1');
+  final conversation = buildReplyTree([
+    const ReplyTreeInput(1, 0, 'alice', []),
+    const ReplyTreeInput(2, 0, 'bob', []),
+    const ReplyTreeInput(3, 1, 'carol', ['bob'], content: '@bob #1'),
+    const ReplyTreeInput(4, 0, 'dave', ['carol']),
+    const ReplyTreeInput(5, 0, 'eve', []),
+  ]);
+  final inferred = conversation.singleWhere((e) => e.sourceIndex == 2);
+  equal(inferred.parentFloor, 2);
+  equal(inferred.inferred, true);
+  equal(inferred.referenceConflict, true);
+  equal(conversation[1].descendantCount, 2);
+  final missing = buildReplyTree([
+    const ReplyTreeInput(10, 0, 'alice', []),
+    const ReplyTreeInput(20, 4, 'bob', ['alice'], content: '@alice #4'),
+  ]);
+  equal(missing[1].parentMissing, true);
+  equal(missing[1].inferred, false);
+  // A page arriving later restores a missing explicit parent.
+  check([
+    const ReplyTreeInput(4, 0, 'alice', []),
+    const ReplyTreeInput(10, 0, 'alice', []),
+    const ReplyTreeInput(20, 4, 'bob', ['alice'], content: '@alice #4'),
+  ], '4:0,20:1,10:0');
+  // Inference uses floor chronology even with a descending source list.
+  check([
+    const ReplyTreeInput(4, 0, 'bob', ['alice']),
+    const ReplyTreeInput(3, 0, 'alice', []),
+    const ReplyTreeInput(2, 0, 'alice', ['alice']),
+    const ReplyTreeInput(1, 0, 'alice', []),
+  ], '3:0,4:1,1:0,2:1');
+  // Invalid/ambiguous explicit references must not become username guesses.
+  check([
+    const ReplyTreeInput(1, 0, 'alice', []),
+    const ReplyTreeInput(2, 0, 'bob', ['alice'], content: '@alice #1 #2'),
+    const ReplyTreeInput(3, 0, 'carol', ['alice', 'bob']),
+  ], '1:0,2:0,3:0');
+
+  // Topic 1262802: one author participates in several interleaved conversations.
+  const interleaved = [
+    ReplyTreeInput(26, 0, 'smelody', []),
+    ReplyTreeInput(33, 0, 'zhengqiang64', ['smelody']),
+    ReplyTreeInput(35, 0, 'zhengqiang64', ['xscanqianmeng666']),
+    ReplyTreeInput(38, 0, 'zhengqiang64', []),
+    ReplyTreeInput(40, 0, 'smelody', ['zhengqiang64']),
+    ReplyTreeInput(80, 0, 'fds', []),
+    ReplyTreeInput(91, 0, 'zhengqiang64', []),
+    ReplyTreeInput(97, 0, 'zhengqiang64', ['fds']),
+    ReplyTreeInput(155, 91, 'Cruzz', [
+      'zhengqiang64',
+    ], content: '@zhengqiang64 #91'),
+    ReplyTreeInput(160, 0, 'zhengqiang64', ['Cruzz']),
+    ReplyTreeInput(171, 0, 'fds', ['zhengqiang64']),
+  ];
+  void parentOf(List<ReplyTreeInput> input, int floor, int expected) {
+    final entries = buildReplyTree(input);
+    final entry = entries.singleWhere(
+      (e) => input[e.sourceIndex].floor == floor,
+    );
+    equal(entry.parentFloor, expected);
+    equal(entries.map((e) => e.sourceIndex).toSet().length, input.length);
+  }
+
+  parentOf(interleaved, 40, 33);
+  parentOf(interleaved, 171, 97);
+  parentOf(interleaved, 160, 155);
+  parentOf(interleaved.reversed.toList(), 40, 33);
+  parentOf(interleaved.reversed.toList(), 171, 97);
+  // Loading a later page must keep an earlier two-person conversation together.
+  parentOf(interleaved.where((r) => r.floor <= 100).toList(), 40, 33);
+  // A valid explicit floor remains stronger than the previous direct response.
+  parentOf(
+    [
+      const ReplyTreeInput(1, 0, 'alice', []),
+      const ReplyTreeInput(2, 0, 'bob', ['alice']),
+      const ReplyTreeInput(3, 0, 'bob', []),
+      const ReplyTreeInput(4, 3, 'alice', ['bob'], content: '@bob #3'),
+    ],
+    4,
+    3,
+  );
+  // Pick the latest direct response to this author, not the first one ever seen.
+  parentOf(
+    [
+      const ReplyTreeInput(1, 0, 'alice', []),
+      const ReplyTreeInput(2, 0, 'BOB', ['@Alice']),
+      const ReplyTreeInput(3, 0, 'alice', ['bob']),
+      const ReplyTreeInput(4, 0, 'bob', ['alice']),
+      const ReplyTreeInput(5, 0, 'bob', ['carol']),
+      const ReplyTreeInput(6, 0, 'ALICE', ['@Bob']),
+    ],
+    6,
+    4,
+  );
+  // A floor-only direct reply establishes the same relationship.
+  parentOf(
+    [
+      const ReplyTreeInput(1, 0, 'alice', []),
+      const ReplyTreeInput(2, 1, 'bob', [], content: '#1'),
+      const ReplyTreeInput(3, 0, 'bob', ['carol']),
+      const ReplyTreeInput(4, 0, 'alice', ['bob']),
+    ],
+    4,
+    2,
+  );
+
+  // Deep descendants still need the pending sibling rail beyond visual depth 3.
+  final deep = buildReplyTree([
+    const ReplyTreeInput(1, 0, 'a', []),
+    const ReplyTreeInput(2, 1, 'b', []),
+    const ReplyTreeInput(3, 2, 'c', []),
+    const ReplyTreeInput(4, 3, 'd', []),
+    const ReplyTreeInput(5, 4, 'e', []),
+    const ReplyTreeInput(6, 5, 'f', []),
+    const ReplyTreeInput(7, 6, 'g', []),
+    const ReplyTreeInput(8, 4, 'h', []),
+  ]);
+  equal(deep.singleWhere((e) => e.sourceIndex == 6).depth, 6);
+  equal(
+    deep.singleWhere((e) => e.sourceIndex == 6).hasDeepAncestorSibling,
+    true,
+  );
+  equal(
+    deep.singleWhere((e) => e.sourceIndex == 7).hasDeepAncestorSibling,
+    false,
+  );
+  equal(deep.every((e) => e.ancestorContinues.length <= 3), true);
   print('Reply tree, connector geometry and statistics regressions passed.');
 }
-
