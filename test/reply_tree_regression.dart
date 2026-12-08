@@ -201,5 +201,27 @@ void main() {
     4,
     2,
   );
+
+  // Deep descendants still need the pending sibling rail beyond visual depth 3.
+  final deep = buildReplyTree([
+    const ReplyTreeInput(1, 0, 'a', []),
+    const ReplyTreeInput(2, 1, 'b', []),
+    const ReplyTreeInput(3, 2, 'c', []),
+    const ReplyTreeInput(4, 3, 'd', []),
+    const ReplyTreeInput(5, 4, 'e', []),
+    const ReplyTreeInput(6, 5, 'f', []),
+    const ReplyTreeInput(7, 6, 'g', []),
+    const ReplyTreeInput(8, 4, 'h', []),
+  ]);
+  equal(deep.singleWhere((e) => e.sourceIndex == 6).depth, 6);
+  equal(
+    deep.singleWhere((e) => e.sourceIndex == 6).hasDeepAncestorSibling,
+    true,
+  );
+  equal(
+    deep.singleWhere((e) => e.sourceIndex == 7).hasDeepAncestorSibling,
+    false,
+  );
+  equal(deep.every((e) => e.ancestorContinues.length <= 3), true);
   print('Reply tree, connector geometry and statistics regressions passed.');
 }

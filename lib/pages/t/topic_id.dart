@@ -2,6 +2,7 @@
 import 'dart:io';
 import 'dart:async';
 import 'package:flutter_v2ex/utils/reply_tree.dart';
+import 'package:flutter_v2ex/components/topic/reply_tree_line_painter.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/service/page_request.dart';
 import 'package:flutter_v2ex/components/common/load_more_retry.dart';
@@ -1472,7 +1473,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                         (context, index) {
                           final entry = displayed[index];
                           final reply = _replyList[entry.sourceIndex];
-                          final depth = entry.depth.clamp(0, 3);
+                          final depth = entry.depth.clamp(0, replyTreeMaxVisualDepth);
                           final item = ReplyListItem(
                             reply: reply,
                             compact: treeReplyMode,
@@ -1495,7 +1496,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                             index: index,
                             child: treeReplyMode
                                 ? CustomPaint(
-                                    foregroundPainter: _ReplyTreeLinePainter(
+                                    foregroundPainter: ReplyTreeLinePainter(
                                       Theme.of(context).colorScheme.outlineVariant,
                                       entry,
                                     ),
@@ -1572,45 +1573,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-class _ReplyTreeLinePainter extends CustomPainter {
-  final Color color;
-  final ReplyTreeEntry entry;
-  _ReplyTreeLinePainter(this.color, this.entry);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1
-      ..strokeCap = StrokeCap.round;
-    final depth = entry.depth.clamp(0, 3);
-    const avatarY = 24.0;
-    double x(int level) => 26 + level * 24.0;
-    void vertical(int level, double top, double bottom) {
-      canvas.drawLine(Offset(x(level), top), Offset(x(level), bottom), paint);
-    }
-    // Continue an ancestor's rail only when it has another child branch.
-    for (var level = 0; level < depth - 1; level++) {
-      if (entry.ancestorContinues.length > level + 1 &&
-          entry.ancestorContinues[level + 1]) {
-        vertical(level, 0, size.height);
-      }
-    }
-    if (depth > 0 && entry.depth <= 3) {
-      vertical(depth - 1, 0, entry.hasNextSibling ? size.height : avatarY);
-      canvas.drawLine(Offset(x(depth - 1), avatarY),
-          Offset(x(depth) - 13, avatarY), paint);
-    }
-    if (entry.hasChildren && depth < 3) {
-      vertical(depth, 38, size.height);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ReplyTreeLinePainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.entry != entry;
 }
 
 class _MySliverPersistentHeaderDelegate extends SliverPersistentHeaderDelegate {

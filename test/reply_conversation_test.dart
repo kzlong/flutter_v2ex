@@ -12,6 +12,7 @@ import 'package:flutter_v2ex/models/web/model_topic_detail.dart';
 import 'package:flutter_v2ex/models/web/item_topic_reply.dart';
 import 'package:flutter_v2ex/models/web/item_tab_topic.dart';
 import 'package:flutter_v2ex/pages/t/topic_id.dart';
+import 'package:flutter_v2ex/components/topic/reply_tree_line_painter.dart';
 import 'package:flutter_v2ex/components/topic/reply_item.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/utils/storage.dart';
@@ -328,6 +329,49 @@ void main() {
       );
       expect(find.textContaining('推断回复'), findsNothing);
       expect(find.textContaining('加载完整讨论'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'deep replies keep the last indentation column and use the dashed painter',
+    (tester) async {
+      response = (_) async => page(1)
+        ..totalPage = 1
+        ..replyCount = 6
+        ..replyList = [
+          reply(1, 'supemaomao'),
+          reply(8, 'supemaomao', target: 'supemaomao'),
+          reply(10, 'op', target: 'supemaomao', parent: 8),
+          reply(13, 'supemaomao', target: 'op'),
+          reply(14, 'supemaomao', target: 'supemaomao'),
+          reply(16, 'op', target: 'supemaomao', parent: 14),
+        ];
+      await mount(tester);
+      Finder floor(int value) => find.byWidgetPredicate(
+        (w) => w is ReplyListItem && w.reply.floorNumber == value,
+      );
+      for (final value in [13, 14, 16]) {
+        expect(floor(value), findsOneWidget);
+      }
+      expect(tester.getTopLeft(floor(14)).dx, tester.getTopLeft(floor(13)).dx);
+      expect(tester.getTopLeft(floor(16)).dx, tester.getTopLeft(floor(13)).dx);
+      final painters = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.foregroundPainter)
+          .whereType<ReplyTreeLinePainter>()
+          .toList();
+      expect(
+        painters.any((p) => p.entry.sourceIndex == 4 && p.entry.depth == 4),
+        isTrue,
+      );
+      expect(
+        painters.any((p) => p.entry.sourceIndex == 5 && p.entry.depth == 5),
+        isTrue,
+      );
+      expect(find.textContaining('推断回复'), findsNothing);
+      expect(find.textContaining('收起 '), findsNothing);
       expect(tester.takeException(), isNull);
       await unmount(tester);
     },

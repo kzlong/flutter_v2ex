@@ -1,5 +1,8 @@
 import 'reply_reference.dart';
 
+/// Keep text readable while allowing arbitrarily deep conversation branches.
+const replyTreeMaxVisualDepth = 3;
+
 class ReplyTreeEntry {
   final int sourceIndex;
   final int depth;
@@ -11,6 +14,7 @@ class ReplyTreeEntry {
   final bool inferred;
   final bool referenceConflict;
   final bool parentMissing;
+  final bool hasDeepAncestorSibling;
   const ReplyTreeEntry(
     this.sourceIndex,
     this.depth, {
@@ -22,6 +26,7 @@ class ReplyTreeEntry {
     this.inferred = false,
     this.referenceConflict = false,
     this.parentMissing = false,
+    this.hasDeepAncestorSibling = false,
   });
 }
 
@@ -129,19 +134,25 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
       children.putIfAbsent(parent, () => []).add(i);
     }
   }
-  ReplyTreeEntry entry(int i, int depth, List<bool> ancestors, bool next) =>
-      ReplyTreeEntry(
-        i,
-        depth,
-        ancestorContinues: ancestors,
-        hasNextSibling: next,
-        hasChildren: counts[i] > 0,
-        descendantCount: counts[i],
-        parentFloor: parents[i] == null ? 0 : replies[parents[i]!].floor,
-        inferred: inferred.contains(i),
-        referenceConflict: conflicts.contains(i),
-        parentMissing: missing.contains(i),
-      );
+  ReplyTreeEntry entry(
+    int i,
+    int depth,
+    List<bool> ancestors,
+    bool next, {
+    bool deepAncestorSibling = false,
+  }) => ReplyTreeEntry(
+    i,
+    depth,
+    ancestorContinues: ancestors,
+    hasNextSibling: next,
+    hasChildren: counts[i] > 0,
+    descendantCount: counts[i],
+    parentFloor: parents[i] == null ? 0 : replies[parents[i]!].floor,
+    inferred: inferred.contains(i),
+    referenceConflict: conflicts.contains(i),
+    parentMissing: missing.contains(i),
+    hasDeepAncestorSibling: deepAncestorSibling,
+  );
   final result = <ReplyTreeEntry>[];
   final stack = <ReplyTreeEntry>[
     for (var i = roots.length - 1; i >= 0; i--)
@@ -156,10 +167,14 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
         entry(
           siblings[i],
           current.depth + 1,
-          current.depth < 3
+          current.depth < replyTreeMaxVisualDepth
               ? [...current.ancestorContinues, current.hasNextSibling]
               : current.ancestorContinues,
           i < siblings.length - 1,
+          deepAncestorSibling:
+              current.hasDeepAncestorSibling ||
+              (current.depth >= replyTreeMaxVisualDepth &&
+                  current.hasNextSibling),
         ),
       );
     }

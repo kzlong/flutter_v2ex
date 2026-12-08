@@ -35,7 +35,7 @@ jobs:
       - name: Dependencies
         run: flutter pub get
       - name: Comment tree and reading interaction tests
-        run: flutter test test/reply_reference_test.dart test/reply_conversation_test.dart test/reading_resume_test.dart
+        run: flutter test test/reply_reference_test.dart test/reply_tree_line_painter_test.dart test/reply_conversation_test.dart test/reading_resume_test.dart
       - name: Reply tree regression tests
         run: dart test/reply_tree_regression.dart
       - name: Static analysis (report only)
