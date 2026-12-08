@@ -44,8 +44,8 @@ String _username(String value) =>
     value.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
 final _explicitReference = RegExp(r'(?:^|\s)#\s*\d+\b');
 
-/// Explicit floors take precedence. Otherwise a single @mention is associated
-/// with that author's latest earlier post, and remains marked as inferred.
+/// Explicit floors take precedence. A single @mention first continues the latest
+/// direct response between these two authors, then falls back to the latest post.
 /// Floor order controls inference; source order controls presentation.
 List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
   final byFloor = <int, int>{};
@@ -55,6 +55,7 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
   final chronological = List.generate(replies.length, (i) => i)
     ..sort((a, b) => replies[a].floor.compareTo(replies[b].floor));
   final latestByAuthor = <String, int>{};
+  final latestDirectedReply = <String, Map<String, int>>{};
   final parents = <int, int>{};
   final inferred = <int>{};
   final conflicts = <int>{};
@@ -62,6 +63,11 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
   for (final i in chronological) {
     final r = replies[i];
     if (r.floor <= 0) continue;
+    final author = _username(r.author);
+    final mentions = r.mentions
+        .map(_username)
+        .where((name) => name.isNotEmpty)
+        .toSet();
     int? parent;
     String? inferredAuthor;
     if (r.parentFloor > 0) {
@@ -84,21 +90,29 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
         }
       }
     } else if (!_explicitReference.hasMatch(r.content)) {
-      final mentions = r.mentions
-          .map(_username)
-          .where((name) => name.isNotEmpty)
-          .toSet();
       if (mentions.length == 1) inferredAuthor = mentions.single;
     }
     if (inferredAuthor != null) {
-      final candidate = latestByAuthor[inferredAuthor];
+      // Other conversations by the same author must not steal this reply.
+      final previousTurn = inferredAuthor == author
+          ? null
+          : latestDirectedReply[inferredAuthor]?[author];
+      final candidate = previousTurn ?? latestByAuthor[inferredAuthor];
       if (candidate != null && replies[candidate].floor < r.floor) {
         parent = candidate;
         inferred.add(i);
       }
     }
     if (parent != null) parents[i] = parent;
-    latestByAuthor[_username(r.author)] = i;
+    final recipient = parent != null
+        ? _username(replies[parent].author)
+        : mentions.length == 1
+        ? mentions.single
+        : null;
+    if (recipient != null && recipient != author) {
+      latestDirectedReply.putIfAbsent(author, () => {})[recipient] = i;
+    }
+    latestByAuthor[author] = i;
   }
   final counts = List.filled(replies.length, 0);
   for (final i in chronological.reversed) {

@@ -133,5 +133,73 @@ void main() {
     const ReplyTreeInput(2, 0, 'bob', ['alice'], content: '@alice #1 #2'),
     const ReplyTreeInput(3, 0, 'carol', ['alice', 'bob']),
   ], '1:0,2:0,3:0');
+
+  // Topic 1262802: one author participates in several interleaved conversations.
+  const interleaved = [
+    ReplyTreeInput(26, 0, 'smelody', []),
+    ReplyTreeInput(33, 0, 'zhengqiang64', ['smelody']),
+    ReplyTreeInput(35, 0, 'zhengqiang64', ['xscanqianmeng666']),
+    ReplyTreeInput(38, 0, 'zhengqiang64', []),
+    ReplyTreeInput(40, 0, 'smelody', ['zhengqiang64']),
+    ReplyTreeInput(80, 0, 'fds', []),
+    ReplyTreeInput(91, 0, 'zhengqiang64', []),
+    ReplyTreeInput(97, 0, 'zhengqiang64', ['fds']),
+    ReplyTreeInput(155, 91, 'Cruzz', [
+      'zhengqiang64',
+    ], content: '@zhengqiang64 #91'),
+    ReplyTreeInput(160, 0, 'zhengqiang64', ['Cruzz']),
+    ReplyTreeInput(171, 0, 'fds', ['zhengqiang64']),
+  ];
+  void parentOf(List<ReplyTreeInput> input, int floor, int expected) {
+    final entries = buildReplyTree(input);
+    final entry = entries.singleWhere(
+      (e) => input[e.sourceIndex].floor == floor,
+    );
+    equal(entry.parentFloor, expected);
+    equal(entries.map((e) => e.sourceIndex).toSet().length, input.length);
+  }
+
+  parentOf(interleaved, 40, 33);
+  parentOf(interleaved, 171, 97);
+  parentOf(interleaved, 160, 155);
+  parentOf(interleaved.reversed.toList(), 40, 33);
+  parentOf(interleaved.reversed.toList(), 171, 97);
+  // Loading a later page must keep an earlier two-person conversation together.
+  parentOf(interleaved.where((r) => r.floor <= 100).toList(), 40, 33);
+  // A valid explicit floor remains stronger than the previous direct response.
+  parentOf(
+    [
+      const ReplyTreeInput(1, 0, 'alice', []),
+      const ReplyTreeInput(2, 0, 'bob', ['alice']),
+      const ReplyTreeInput(3, 0, 'bob', []),
+      const ReplyTreeInput(4, 3, 'alice', ['bob'], content: '@bob #3'),
+    ],
+    4,
+    3,
+  );
+  // Pick the latest direct response to this author, not the first one ever seen.
+  parentOf(
+    [
+      const ReplyTreeInput(1, 0, 'alice', []),
+      const ReplyTreeInput(2, 0, 'BOB', ['@Alice']),
+      const ReplyTreeInput(3, 0, 'alice', ['bob']),
+      const ReplyTreeInput(4, 0, 'bob', ['alice']),
+      const ReplyTreeInput(5, 0, 'bob', ['carol']),
+      const ReplyTreeInput(6, 0, 'ALICE', ['@Bob']),
+    ],
+    6,
+    4,
+  );
+  // A floor-only direct reply establishes the same relationship.
+  parentOf(
+    [
+      const ReplyTreeInput(1, 0, 'alice', []),
+      const ReplyTreeInput(2, 1, 'bob', [], content: '#1'),
+      const ReplyTreeInput(3, 0, 'bob', ['carol']),
+      const ReplyTreeInput(4, 0, 'alice', ['bob']),
+    ],
+    4,
+    2,
+  );
   print('Reply tree, connector geometry and statistics regressions passed.');
 }

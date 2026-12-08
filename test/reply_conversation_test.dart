@@ -268,4 +268,68 @@ void main() {
       await unmount(tester);
     },
   );
+
+  testWidgets(
+    'interleaved conversations keep 40 under 33 and 171 under 97 after scrolling',
+    (tester) async {
+      response = (p) async {
+        final model = page(p)..replyCount = 11;
+        model.replyList = p == 1
+            ? [
+                reply(26, 'smelody')
+                  ..contentRendered =
+                      '<div style="height: 5000px">用于验证正常分页</div>',
+                reply(33, 'zhengqiang64', target: 'smelody'),
+                reply(35, 'zhengqiang64', target: 'someone'),
+                reply(38, 'zhengqiang64'),
+                reply(40, 'smelody', target: 'zhengqiang64'),
+                reply(80, 'fds'),
+                reply(91, 'zhengqiang64'),
+                reply(97, 'zhengqiang64', target: 'fds'),
+              ]
+            : [
+                reply(155, 'Cruzz', target: 'zhengqiang64', parent: 91),
+                reply(160, 'zhengqiang64', target: 'Cruzz'),
+                reply(171, 'fds', target: 'zhengqiang64'),
+              ];
+        return model;
+      };
+      await mount(tester);
+      expect(requests, [1]);
+      final controller = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!;
+      controller.jumpTo(controller.position.maxScrollExtent - 100);
+      await settle(tester);
+      expect(requests, [1, 2]);
+      controller.jumpTo(controller.position.maxScrollExtent);
+      await settle(tester);
+      Finder floor(int value) => find.byWidgetPredicate(
+        (w) => w is ReplyListItem && w.reply.floorNumber == value,
+      );
+      for (final value in [33, 35, 40, 97, 155, 171]) {
+        expect(floor(value), findsOneWidget);
+      }
+      expect(
+        tester.getTopLeft(floor(40)).dx,
+        closeTo(tester.getTopLeft(floor(33)).dx + 24, 0.1),
+      );
+      expect(
+        tester.getTopLeft(floor(40)).dy,
+        lessThan(tester.getTopLeft(floor(35)).dy),
+      );
+      expect(
+        tester.getTopLeft(floor(171)).dx,
+        closeTo(tester.getTopLeft(floor(97)).dx + 24, 0.1),
+      );
+      expect(
+        tester.getTopLeft(floor(171)).dy,
+        lessThan(tester.getTopLeft(floor(155)).dy),
+      );
+      expect(find.textContaining('推断回复'), findsNothing);
+      expect(find.textContaining('加载完整讨论'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
 }
