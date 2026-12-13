@@ -49,8 +49,34 @@ String _username(String value) =>
     value.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
 final _explicitReference = RegExp(r'(?:^|\s)#\s*\d+\b');
 
-/// Explicit floors take precedence. A single @mention first continues the latest
-/// direct response between these two authors, then falls back to the latest post.
+final _quotedText = RegExp(
+  r'“([^”]{8,})”|「([^」]{8,})」|『([^』]{8,})』|"([^"]{8,})"',
+);
+
+String _compact(String text) => text.replaceAll(RegExp(r'\s+'), '');
+
+// Only a quotation found in exactly one earlier post by the addressed author
+// disambiguates a reply. A repeated or short phrase is not reliable evidence.
+int? _quotationSource(
+  String content,
+  List<int> history,
+  List<ReplyTreeInput> replies,
+) {
+  final quotes = _quotedText
+      .allMatches(content)
+      .map((m) => _compact(m.groups([1, 2, 3, 4]).whereType<String>().single))
+      .where((text) => text.length >= 8)
+      .toList();
+  if (quotes.isEmpty) return null;
+  final matches = history.where((i) {
+    final text = _compact(replies[i].content);
+    return quotes.any(text.contains);
+  }).toList();
+  return matches.length == 1 ? matches.single : null;
+}
+
+/// Explicit floors take precedence. A single @mention uses a unique quotation,
+/// the current discussion, a direct response, then the author's latest post.
 /// Floor order controls inference; source order controls presentation.
 List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
   final byFloor = <int, int>{};
@@ -61,6 +87,7 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
     ..sort((a, b) => replies[a].floor.compareTo(replies[b].floor));
   final latestByAuthor = <String, int>{};
   final latestDirectedReply = <String, Map<String, int>>{};
+  final historyByAuthor = <String, List<int>>{};
   final parents = <int, int>{};
   final inferred = <int>{};
   final conflicts = <int>{};
@@ -69,10 +96,8 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
     final r = replies[i];
     if (r.floor <= 0) continue;
     final author = _username(r.author);
-    final mentions = r.mentions
-        .map(_username)
-        .where((name) => name.isNotEmpty)
-        .toSet();
+    final mentions =
+        r.mentions.map(_username).where((name) => name.isNotEmpty).toSet();
     int? parent;
     String? inferredAuthor;
     if (r.parentFloor > 0) {
@@ -102,21 +127,44 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
       final previousTurn = inferredAuthor == author
           ? null
           : latestDirectedReply[inferredAuthor]?[author];
-      final candidate = previousTurn ?? latestByAuthor[inferredAuthor];
+      final latest = latestByAuthor[inferredAuthor];
+      final ownPrevious = latestByAuthor[author];
+      // Prefer a newer sibling of the author's previous reply: both explicitly
+      // participate under the same parent. Sharing a distant root alone is too
+      // weak and can steal replies from another exchange in a large thread.
+      final currentThread = latest != null &&
+          ownPrevious != null &&
+          replies[latest].floor < replies[ownPrevious].floor &&
+          parents[latest] != null &&
+          parents[latest] == parents[ownPrevious] &&
+          (previousTurn == null ||
+              replies[latest].floor > replies[previousTurn].floor);
+      final quoted = _quotationSource(
+        r.content,
+        historyByAuthor[inferredAuthor] ?? const [],
+        replies,
+      );
+      final candidate =
+          quoted ?? (currentThread ? latest : previousTurn ?? latest);
       if (candidate != null && replies[candidate].floor < r.floor) {
         parent = candidate;
         inferred.add(i);
       }
     }
     if (parent != null) parents[i] = parent;
-    final recipient = parent != null
-        ? _username(replies[parent].author)
-        : mentions.length == 1
-        ? mentions.single
-        : null;
-    if (recipient != null && recipient != author) {
-      latestDirectedReply.putIfAbsent(author, () => {})[recipient] = i;
+    // A multi-recipient post stays a root, but each recipient can reply to it.
+    // Never let invalid explicit references establish guessed relationships.
+    final recipients = parent != null
+        ? {_username(replies[parent].author)}
+        : !_explicitReference.hasMatch(r.content) && r.parentFloor == 0
+            ? mentions
+            : <String>{};
+    for (final recipient in recipients) {
+      if (recipient != author) {
+        latestDirectedReply.putIfAbsent(author, () => {})[recipient] = i;
+      }
     }
+    historyByAuthor.putIfAbsent(author, () => []).add(i);
     latestByAuthor[author] = i;
   }
   final counts = List.filled(replies.length, 0);
@@ -140,19 +188,20 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
     List<bool> ancestors,
     bool next, {
     bool deepAncestorSibling = false,
-  }) => ReplyTreeEntry(
-    i,
-    depth,
-    ancestorContinues: ancestors,
-    hasNextSibling: next,
-    hasChildren: counts[i] > 0,
-    descendantCount: counts[i],
-    parentFloor: parents[i] == null ? 0 : replies[parents[i]!].floor,
-    inferred: inferred.contains(i),
-    referenceConflict: conflicts.contains(i),
-    parentMissing: missing.contains(i),
-    hasDeepAncestorSibling: deepAncestorSibling,
-  );
+  }) =>
+      ReplyTreeEntry(
+        i,
+        depth,
+        ancestorContinues: ancestors,
+        hasNextSibling: next,
+        hasChildren: counts[i] > 0,
+        descendantCount: counts[i],
+        parentFloor: parents[i] == null ? 0 : replies[parents[i]!].floor,
+        inferred: inferred.contains(i),
+        referenceConflict: conflicts.contains(i),
+        parentMissing: missing.contains(i),
+        hasDeepAncestorSibling: deepAncestorSibling,
+      );
   final result = <ReplyTreeEntry>[];
   final stack = <ReplyTreeEntry>[
     for (var i = roots.length - 1; i >= 0; i--)
@@ -171,8 +220,7 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
               ? [...current.ancestorContinues, current.hasNextSibling]
               : current.ancestorContinues,
           i < siblings.length - 1,
-          deepAncestorSibling:
-              current.hasDeepAncestorSibling ||
+          deepAncestorSibling: current.hasDeepAncestorSibling ||
               (current.depth >= replyTreeMaxVisualDepth &&
                   current.hasNextSibling),
         ),

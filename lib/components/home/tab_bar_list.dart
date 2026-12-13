@@ -1,6 +1,7 @@
 // ignore_for_file: avoid_print
 
 import 'dart:async';
+import 'package:flutter_v2ex/utils/recent_topics.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/service/page_request.dart';
 import 'package:flutter_v2ex/components/common/load_more_retry.dart';
@@ -161,7 +162,13 @@ class _TabBarListState extends State<TabBarList>
       void apply(Map data) {
         final incoming = List<TabTopicItem>.from(data['topicList']);
         setState(() {
-          if (page == 1) {
+          if (widget.tabItem.type == 'recent') {
+            topicList = mergeRecentTopics(topicList, incoming,
+                refresh: page == 1);
+            if (page == 1) {
+              childNodeList = List.from(data['childNodeList'] ?? []);
+            }
+          } else if (page == 1) {
             topicList = List.of(incoming);
             childNodeList = List.from(data['childNodeList'] ?? []);
           } else {
@@ -315,6 +322,7 @@ class _TabBarListState extends State<TabBarList>
                       } else {
                         return ListItem(
                           topic: topicList[index],
+                          showTimeLabel: widget.tabItem.type == 'recent',
                           key: ValueKey(topicList[index].topicId),
                         );
                       }

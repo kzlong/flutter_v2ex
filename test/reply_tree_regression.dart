@@ -202,6 +202,102 @@ void main() {
     2,
   );
 
+  // Topic 1263917: a unique literal quotation identifies the earlier source.
+  const quotedDiscussion = [
+    ReplyTreeInput(
+        120,
+        0,
+        'leona723',
+        [
+          'Anonono',
+        ],
+        content: '他就是心里有个气儿想赚个大的证明自己'),
+    ReplyTreeInput(125, 0, 'leona723', ['hm279'], content: '现在炒股不赚钱也是事实'),
+    ReplyTreeInput(
+        136,
+        0,
+        'haiwgxgcc',
+        [
+          'leona723',
+        ],
+        content: '@leona723 “他就是心里有个气儿想赚个大的证明自己”'),
+  ];
+  parentOf(quotedDiscussion, 136, 120);
+  parentOf(quotedDiscussion.reversed.toList(), 136, 120);
+  // Repeated quotations are ambiguous; retain the usual conversation rules.
+  parentOf(
+    [
+      ...quotedDiscussion.take(2),
+      const ReplyTreeInput(
+        126,
+        0,
+        'leona723',
+        [],
+        content: '他就是心里有个气儿想赚个大的证明自己',
+      ),
+      quotedDiscussion.last,
+    ],
+    136,
+    126,
+  );
+  // Explicit floors are stronger than quotation matches.
+  parentOf(
+    [
+      ...quotedDiscussion.take(2),
+      const ReplyTreeInput(
+          136,
+          125,
+          'haiwgxgcc',
+          [
+            'leona723',
+          ],
+          content: '@leona723 #125 “他就是心里有个气儿想赚个大的证明自己”'),
+    ],
+    136,
+    125,
+  );
+  // Multi-recipient replies stay roots and establish a turn for each addressee.
+  const multiRecipient = [
+    ReplyTreeInput(155, 0, 'NewMoorj', []),
+    ReplyTreeInput(157, 0, 'leona723', ['ray2023', 'ziqingzilin']),
+    ReplyTreeInput(161, 0, 'leona723', [
+      'NewMoorj',
+      'ccyixia',
+      'fxxkgw',
+      'Katrol',
+    ]),
+    ReplyTreeInput(165, 0, 'leona723', ['Ley']),
+    ReplyTreeInput(167, 0, 'NewMoorj', ['leona723']),
+    ReplyTreeInput(181, 0, 'ziqingzilin', ['leona723']),
+  ];
+  for (final input in [multiRecipient, multiRecipient.reversed.toList()]) {
+    parentOf(input, 157, 0);
+    parentOf(input, 161, 0);
+    parentOf(input, 167, 161);
+    parentOf(input, 181, 157);
+  }
+  // A shared current thread takes priority over an old direct exchange.
+  const currentDiscussion = [
+    ReplyTreeInput(100, 0, 'leona723', []),
+    ReplyTreeInput(105, 0, 'fxxkgw', ['leona723']),
+    ReplyTreeInput(135, 0, 'ulyssess', []),
+    ReplyTreeInput(139, 0, 'fxxkgw', ['ulyssess']),
+    ReplyTreeInput(140, 0, 'leona723', ['ulyssess']),
+    ReplyTreeInput(141, 0, 'leona723', ['fxxkgw']),
+  ];
+  parentOf(currentDiscussion, 141, 139);
+  parentOf(currentDiscussion.reversed.toList(), 141, 139);
+  // Sharing only a distant root must not override the latest direct response.
+  parentOf([
+    ...currentDiscussion.take(2),
+    const ReplyTreeInput(120, 0, 'leona723', []),
+    currentDiscussion[2],
+    const ReplyTreeInput(136, 120, 'haiwgxgcc', ['leona723']),
+    const ReplyTreeInput(137, 135, 'haiwgxgcc', ['ulyssess']),
+    ...currentDiscussion.skip(3),
+    const ReplyTreeInput(142, 0, 'leona723', ['haiwgxgcc']),
+  ], 142, 136);
+
   // Deep descendants still need the pending sibling rail beyond visual depth 3.
   final deep = buildReplyTree([
     const ReplyTreeInput(1, 0, 'a', []),
