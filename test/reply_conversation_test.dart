@@ -161,6 +161,20 @@ void main() {
     }
   }
 
+  testWidgets('publication metadata wraps on narrow screens', (tester) async {
+    response = (_) async => page(1)
+      ..totalPage = 1
+      ..createdTime = '2026-12-13 08:30:12'
+      ..visitorCount = '216'
+      ..favoriteCount = 0;
+    await mount(tester);
+    expect(find.text('发布于 2026-12-13 08:30:12'), findsOneWidget);
+    tester.view.physicalSize = const Size(280, 1100);
+    await tester.pump();
+    expect(find.text('发布于 2026-12-13 08:30:12'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'all replies remain expanded without inference labels or fold controls',
     (tester) async {

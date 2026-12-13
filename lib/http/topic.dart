@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_v2ex/utils/topic_statistics.dart';
+import 'package:flutter_v2ex/utils/topic_metadata.dart';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:html/parser.dart';
@@ -142,10 +143,7 @@ class TopicWebApi {
 
     ///  at 9 小时 26 分钟前，1608 次点击
     final timeText = headerEl.querySelector('small')?.text ?? '';
-    final timeParts = timeText.split('at ');
-    final pureStr = timeParts.length > 1 ? timeParts.last : timeText;
-    List pureStrList = pureStr.split('·');
-    detailModel.createdTime = pureStrList[0].replaceFirst(' +08:00', '');
+    detailModel.createdTime = TopicMetadata.createdTime(headerEl);
     detailModel.visitorCount = TopicStatistics.visits(timeText)?.toString() ?? '';
 
     /// APPEND EIDT MOVE
