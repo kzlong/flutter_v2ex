@@ -88,6 +88,8 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
   final latestByAuthor = <String, int>{};
   final latestDirectedReply = <String, Map<String, int>>{};
   final historyByAuthor = <String, List<int>>{};
+  final continuationStart = <int, int>{};
+  int? previousIndex;
   final parents = <int, int>{};
   final inferred = <int>{};
   final conflicts = <int>{};
@@ -144,8 +146,15 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
         historyByAuthor[inferredAuthor] ?? const [],
         replies,
       );
+      // An author may immediately follow a directed reply with an unaddressed
+      // correction/supplement. Replies to that exchange should reach the latest
+      // supplement, not remain pinned to the earlier directed message.
+      final continuedTurn = latest != null &&
+          previousTurn != null &&
+          continuationStart[latest] == previousTurn;
       final candidate =
-          quoted ?? (currentThread ? latest : previousTurn ?? latest);
+          quoted ??
+          (currentThread || continuedTurn ? latest : previousTurn ?? latest);
       if (candidate != null && replies[candidate].floor < r.floor) {
         parent = candidate;
         inferred.add(i);
@@ -164,8 +173,18 @@ List<ReplyTreeEntry> buildReplyTree(List<ReplyTreeInput> replies) {
         latestDirectedReply.putIfAbsent(author, () => {})[recipient] = i;
       }
     }
+    final previous = previousIndex;
+    if (previous != null &&
+        r.floor == replies[previous].floor + 1 &&
+        _username(replies[previous].author) == author &&
+        mentions.isEmpty &&
+        r.parentFloor == 0 &&
+        !_explicitReference.hasMatch(r.content)) {
+      continuationStart[i] = continuationStart[previous] ?? previous;
+    }
     historyByAuthor.putIfAbsent(author, () => []).add(i);
     latestByAuthor[author] = i;
+    previousIndex = i;
   }
   final counts = List.filled(replies.length, 0);
   for (final i in chronological.reversed) {

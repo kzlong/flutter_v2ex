@@ -298,6 +298,51 @@ void main() {
     const ReplyTreeInput(142, 0, 'leona723', ['haiwgxgcc']),
   ], 142, 136);
 
+  // Topic 1264305: #7 immediately supplements #6; #8/#9/#11 answer #7,
+  // while #12 still answers the OP's latest direct response at #11.
+  const correction = [
+    ReplyTreeInput(2, 0, 'ufan0', []),
+    ReplyTreeInput(5, 0, 'yualtria3', ['ufan0']),
+    ReplyTreeInput(6, 0, 'vruc', ['yualtria3'], content: '赞一个'),
+    ReplyTreeInput(7, 0, 'vruc', [], content: '不对，怎么 TF 是这样的'),
+    ReplyTreeInput(8, 0, 'yualtria3', ['vruc'], content: '忘记改了'),
+    ReplyTreeInput(9, 0, 'yualtria3', ['vruc'], content: '付费代码已经去掉'),
+    ReplyTreeInput(10, 0, 'other', []),
+    ReplyTreeInput(11, 0, 'yualtria3', ['vruc'], content: '已经改了，感谢提醒'),
+    ReplyTreeInput(12, 0, 'vruc', ['yualtria3'], content: '感谢'),
+  ];
+  for (final input in [correction, correction.reversed.toList()]) {
+    parentOf(input, 8, 7);
+    parentOf(input, 9, 7);
+    parentOf(input, 11, 7);
+    parentOf(input, 12, 11);
+    parentOf(input, 7, 0);
+  }
+  // A chain of immediate unaddressed supplements reaches its latest message.
+  parentOf([
+    ...correction.take(4),
+    const ReplyTreeInput(8, 0, 'vruc', [], content: '再补充一点'),
+    const ReplyTreeInput(9, 0, 'yualtria3', ['vruc']),
+  ], 9, 8);
+  // Addressing somebody else starts another discussion, not a supplement.
+  parentOf([
+    ...correction.take(3),
+    const ReplyTreeInput(7, 0, 'vruc', ['other']),
+    const ReplyTreeInput(8, 0, 'yualtria3', ['vruc']),
+  ], 8, 6);
+  // Explicit references still override a continuation.
+  parentOf([
+    ...correction.take(4),
+    const ReplyTreeInput(8, 6, 'yualtria3', ['vruc'], content: '@vruc #6'),
+  ], 8, 6);
+  // A nonconsecutive post is not automatically a continuation of an old turn.
+  parentOf([
+    ...correction.take(3),
+    const ReplyTreeInput(7, 0, 'other', []),
+    const ReplyTreeInput(8, 0, 'vruc', []),
+    const ReplyTreeInput(9, 0, 'yualtria3', ['vruc']),
+  ], 9, 6);
+
   // Deep descendants still need the pending sibling rail beyond visual depth 3.
   final deep = buildReplyTree([
     const ReplyTreeInput(1, 0, 'a', []),
