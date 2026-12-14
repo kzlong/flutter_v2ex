@@ -1,6 +1,7 @@
 // ignore_for_file: avoid_print
 
 import 'dart:async';
+import 'package:flutter_v2ex/components/common/anchored_list.dart';
 import 'package:flutter_v2ex/utils/recent_topics.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/service/page_request.dart';
@@ -36,7 +37,10 @@ class TabBarList extends StatefulWidget {
 
 class _TabBarListState extends State<TabBarList>
     with AutomaticKeepAliveClientMixin {
-  late final ScrollController _controller = ScrollController();
+  late final AnchoredScrollController _controller = AnchoredScrollController(
+      keepScrollOffset: widget.tabItem.type != 'recent');
+  int _recentRevision = 0;
+  int _recentResetToken = 0;
   List<TabTopicItem> topicList = [];
   List childNodeList = [];
   bool _isLoading = true; // 请求状态
@@ -78,14 +82,16 @@ class _TabBarListState extends State<TabBarList>
         }
 
         var screenHeight = MediaQuery.of(context).size.height;
+        final distanceFromTop =
+            _controller.offset - _controller.position.minScrollExtent;
         if (!_isReturningToTop &&
-            _controller.offset >= screenHeight &&
+            distanceFromTop >= screenHeight &&
             showBackTopBtn == false) {
           setState(() {
             showBackTopBtn = true;
           });
         } else if (!_isReturningToTop &&
-            _controller.offset < screenHeight &&
+            distanceFromTop < screenHeight &&
             showBackTopBtn) {
           setState(() {
             showBackTopBtn = false;
@@ -161,10 +167,16 @@ class _TabBarListState extends State<TabBarList>
       });
       void apply(Map data) {
         final incoming = List<TabTopicItem>.from(data['topicList']);
+        final resetToStart = page == 1 || _isReturningToTop;
+        if (_isReturningToTop && _controller.hasClients) {
+          _controller.jumpTo(_controller.position.minScrollExtent);
+        }
         setState(() {
           if (widget.tabItem.type == 'recent') {
-            topicList = mergeRecentTopics(topicList, incoming,
-                refresh: page == 1);
+            _recentRevision++;
+            if (resetToStart) _recentResetToken++;
+            topicList =
+                mergeRecentTopics(topicList, incoming, refresh: page == 1);
             if (page == 1) {
               childNodeList = List.from(data['childNodeList'] ?? []);
             }
@@ -236,9 +248,9 @@ class _TabBarListState extends State<TabBarList>
     setState(() => _isReturningToTop = true);
     try {
       if (MediaQuery.disableAnimationsOf(context)) {
-        _controller.jumpTo(_controller.position.minScrollExtent);
+        await _controller.scrollToStart(duration: Duration.zero);
       } else {
-        await _controller.animateTo(_controller.position.minScrollExtent,
+        await _controller.scrollToStart(
             duration: const Duration(milliseconds: 500),
             curve: const Cubic(0.22, 1, 0.36, 1));
       }
@@ -247,7 +259,8 @@ class _TabBarListState extends State<TabBarList>
       if (mounted && _controller.hasClients) {
         setState(() {
           showBackTopBtn =
-              _controller.offset >= MediaQuery.sizeOf(context).height;
+              _controller.offset - _controller.position.minScrollExtent >=
+                  MediaQuery.sizeOf(context).height;
         });
         _tabStateController.setTabIndex(999);
       }
@@ -296,38 +309,26 @@ class _TabBarListState extends State<TabBarList>
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(context)
                       .copyWith(scrollbars: false),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.only(top: 1, bottom: 0),
-                    physics: const AlwaysScrollableScrollPhysics(
-                        // parent: BouncingScrollPhysics(), // iOS
-                        parent: ClampingScrollPhysics() // Android
+                  child: widget.tabItem.type == 'recent'
+                      ? AnchoredListView(
+                          controller: _controller,
+                          itemIds: topicList.map((t) => t.topicId).toList(),
+                          revision: _recentRevision,
+                          resetToken: _recentResetToken,
+                          itemBuilder: _buildTopicItem,
+                          footer: _buildTopicItem(context, topicList.length),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(top: 1, bottom: 0),
+                          physics: const AlwaysScrollableScrollPhysics(
+                              // parent: BouncingScrollPhysics(), // iOS
+                              parent: ClampingScrollPhysics() // Android
+                              ),
+                          //重要
+                          itemCount: topicList.length + 1,
+                          controller: _controller,
+                          itemBuilder: _buildTopicItem,
                         ),
-                    //重要
-                    itemCount: topicList.length + 1,
-                    controller: _controller,
-                    itemBuilder: (BuildContext context, int index) {
-                      if (index == topicList.length) {
-                        if (_loadMoreError != null) {
-                          return const SizedBox(height: 48);
-                        }
-                        if (childNodeList.isNotEmpty) {
-                          return ChildNodes(childNodeList: childNodeList);
-                        } else {
-                          return _hasMore
-                              ? _isLoadingMore && _paginationDemanded
-                                  ? const LoadMoreLoading()
-                                  : const SizedBox(height: 48)
-                              : const FooterTips(type: 'noMore');
-                        }
-                      } else {
-                        return ListItem(
-                          topic: topicList[index],
-                          showTimeLabel: widget.tabItem.type == 'recent',
-                          key: ValueKey(topicList[index].topicId),
-                        );
-                      }
-                    },
-                  ),
                 ),
               ),
             ),
@@ -368,6 +369,29 @@ class _TabBarListState extends State<TabBarList>
         ),
       ],
     );
+  }
+
+  Widget _buildTopicItem(BuildContext context, int index) {
+    if (index == topicList.length) {
+      if (_loadMoreError != null) {
+        return const SizedBox(height: 48);
+      }
+      if (childNodeList.isNotEmpty) {
+        return ChildNodes(childNodeList: childNodeList);
+      } else {
+        return _hasMore
+            ? _isLoadingMore && _paginationDemanded
+                ? const LoadMoreLoading()
+                : const SizedBox(height: 48)
+            : const FooterTips(type: 'noMore');
+      }
+    } else {
+      return ListItem(
+        topic: topicList[index],
+        showTimeLabel: widget.tabItem.type == 'recent',
+        key: ValueKey(topicList[index].topicId),
+      );
+    }
   }
 
   Widget emptyData() {
