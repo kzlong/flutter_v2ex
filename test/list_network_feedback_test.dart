@@ -240,7 +240,7 @@ void main() {
       Request().get('https://www.sov2ex.com/api/search',
           extra: {'silentError': true}),
       throwsA(
-          isA<String>().having((value) => value, 'message', '服务器异常，请稍后重试！')),
+          isA<String>().having((value) => value, 'message', 'V2EX 服务器暂时不可用（HTTP 503）')),
     );
   });
 
