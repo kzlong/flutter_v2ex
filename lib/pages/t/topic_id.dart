@@ -2,6 +2,7 @@
 import 'dart:io';
 import 'dart:async';
 import 'package:flutter_v2ex/utils/reply_tree.dart';
+import 'package:flutter_v2ex/components/topic/reply_tree_line_painter.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/service/page_request.dart';
 import 'package:flutter_v2ex/components/common/load_more_retry.dart';
@@ -65,6 +66,9 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   int _entryPage = 1;
   int _loadedStartPage = 1;
   final Map<String, int> _replyPages = {};
+  List<ReplyItem>? _treeSource;
+  int _treeSourceLength = -1;
+  List<ReplyTreeEntry> _treeCache = const [];
   final GlobalKey _readingViewportKey = GlobalKey();
   ReadingProgress? _lastVisibleProgress;
   ReadingProgress? _resumeProgress;
@@ -315,7 +319,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     int? firstIndex;
     final displayed = _displayReplies;
     for (final entry in autoScrollController.tagMap.entries) {
-      if (entry.key < 0 || entry.key >= _replyList.length) continue;
+      if (entry.key < 0 || entry.key >= displayed.length) continue;
       final box = entry.value.context.findRenderObject();
       if (box is! RenderBox || !box.hasSize || !box.attached) continue;
       final y = box.localToGlobal(Offset.zero).dy;
@@ -325,7 +329,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
         firstIndex = entry.key;
       }
     }
-    if (firstIndex == null) return null;
+    if (firstIndex == null || firstIndex >= displayed.length) return null;
     final reply = _replyList[displayed[firstIndex].sourceIndex];
     if (reply.floorNumber <= 0) return null;
     return ReadingProgress(
@@ -1194,13 +1198,22 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     ];
   }
 
-  // 只按评论正文中明确引用的 #楼层号 建立父子关系。
-  // 不再用 @用户名猜测父级，避免同一用户多次发言时串楼。
+  // Cache grouping while keeping every reply visible.
+  List<ReplyTreeEntry> get _treeEntries {
+    if (!identical(_treeSource, _replyList) || _treeSourceLength != _replyList.length) {
+      _treeSource = _replyList;
+      _treeSourceLength = _replyList.length;
+      _treeCache = buildReplyTree(_replyList.map((reply) => ReplyTreeInput(
+        reply.floorNumber, reply.replyToFloorNumber, reply.userName,
+        reply.replyMemberList.map((name) => name.toString()).toList(),
+        content: reply.content,
+      )).toList());
+    }
+    return _treeCache;
+  }
+
   List<ReplyTreeEntry> get _displayReplies => treeReplyMode
-      ? buildReplyTree(_replyList.map((reply) => ReplyTreeInput(
-          reply.floorNumber, reply.replyToFloorNumber, reply.userName,
-          reply.replyMemberList.map((name) => name.toString()).toList(),
-        )).toList())
+      ? _treeEntries
       : List.generate(_replyList.length, (index) => ReplyTreeEntry(index, 0));
 
   Widget showRes() {
@@ -1456,11 +1469,11 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                       ),
                     SliverList(
                       delegate: SliverChildBuilderDelegate(
-                        childCount: _replyList.length,
+                        childCount: displayed.length,
                         (context, index) {
                           final entry = displayed[index];
                           final reply = _replyList[entry.sourceIndex];
-                          final depth = entry.depth.clamp(0, 3);
+                          final depth = entry.depth.clamp(0, replyTreeMaxVisualDepth);
                           final item = ReplyListItem(
                             reply: reply,
                             compact: treeReplyMode,
@@ -1483,7 +1496,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                             index: index,
                             child: treeReplyMode
                                 ? CustomPaint(
-                                    foregroundPainter: _ReplyTreeLinePainter(
+                                    foregroundPainter: ReplyTreeLinePainter(
                                       Theme.of(context).colorScheme.outlineVariant,
                                       entry,
                                     ),
@@ -1562,45 +1575,6 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   }
 }
 
-class _ReplyTreeLinePainter extends CustomPainter {
-  final Color color;
-  final ReplyTreeEntry entry;
-  _ReplyTreeLinePainter(this.color, this.entry);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1
-      ..strokeCap = StrokeCap.round;
-    final depth = entry.depth.clamp(0, 3);
-    const avatarY = 24.0;
-    double x(int level) => 26 + level * 24.0;
-    void vertical(int level, double top, double bottom) {
-      canvas.drawLine(Offset(x(level), top), Offset(x(level), bottom), paint);
-    }
-    // Continue an ancestor's rail only when it has another child branch.
-    for (var level = 0; level < depth - 1; level++) {
-      if (entry.ancestorContinues.length > level + 1 &&
-          entry.ancestorContinues[level + 1]) {
-        vertical(level, 0, size.height);
-      }
-    }
-    if (depth > 0 && entry.depth <= 3) {
-      vertical(depth - 1, 0, entry.hasNextSibling ? size.height : avatarY);
-      canvas.drawLine(Offset(x(depth - 1), avatarY),
-          Offset(x(depth) - 13, avatarY), paint);
-    }
-    if (entry.hasChildren && depth < 3) {
-      vertical(depth, 38, size.height);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ReplyTreeLinePainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.entry != entry;
-}
-
 class _MySliverPersistentHeaderDelegate extends SliverPersistentHeaderDelegate {
   final double _minExtent = 55;
   final double _maxExtent = 55;
@@ -1648,3 +1622,4 @@ class _MySliverPersistentHeaderDelegate extends SliverPersistentHeaderDelegate {
     return true;
   }
 }
+

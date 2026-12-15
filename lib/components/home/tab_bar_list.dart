@@ -1,6 +1,7 @@
 // ignore_for_file: avoid_print
 
 import 'dart:async';
+import 'package:flutter_v2ex/utils/recent_topics.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/service/page_request.dart';
 import 'package:flutter_v2ex/components/common/load_more_retry.dart';
@@ -35,7 +36,7 @@ class TabBarList extends StatefulWidget {
 
 class _TabBarListState extends State<TabBarList>
     with AutomaticKeepAliveClientMixin {
-  late final ScrollController _controller = ScrollController();
+  final _controller = ScrollController();
   List<TabTopicItem> topicList = [];
   List childNodeList = [];
   bool _isLoading = true; // 请求状态
@@ -60,7 +61,6 @@ class _TabBarListState extends State<TabBarList>
   void initState() {
     // _tabStateController = Get.put(TabStateController());
     super.initState();
-    // _controller = ScrollController();
     getTopics();
     StreamController<bool> homeStream =
         Get.find<HomeController>().searchBarStream;
@@ -77,14 +77,16 @@ class _TabBarListState extends State<TabBarList>
         }
 
         var screenHeight = MediaQuery.of(context).size.height;
+        final distanceFromTop =
+            _controller.offset - _controller.position.minScrollExtent;
         if (!_isReturningToTop &&
-            _controller.offset >= screenHeight &&
+            distanceFromTop >= screenHeight &&
             showBackTopBtn == false) {
           setState(() {
             showBackTopBtn = true;
           });
         } else if (!_isReturningToTop &&
-            _controller.offset < screenHeight &&
+            distanceFromTop < screenHeight &&
             showBackTopBtn) {
           setState(() {
             showBackTopBtn = false;
@@ -161,7 +163,13 @@ class _TabBarListState extends State<TabBarList>
       void apply(Map data) {
         final incoming = List<TabTopicItem>.from(data['topicList']);
         setState(() {
-          if (page == 1) {
+          if (widget.tabItem.type == 'recent') {
+            topicList =
+                mergeRecentTopics(topicList, incoming, refresh: page == 1);
+            if (page == 1) {
+              childNodeList = List.from(data['childNodeList'] ?? []);
+            }
+          } else if (page == 1) {
             topicList = List.of(incoming);
             childNodeList = List.from(data['childNodeList'] ?? []);
           } else {
@@ -229,9 +237,9 @@ class _TabBarListState extends State<TabBarList>
     setState(() => _isReturningToTop = true);
     try {
       if (MediaQuery.disableAnimationsOf(context)) {
-        _controller.jumpTo(_controller.position.minScrollExtent);
+        _controller.jumpTo(0);
       } else {
-        await _controller.animateTo(_controller.position.minScrollExtent,
+        await _controller.animateTo(0,
             duration: const Duration(milliseconds: 500),
             curve: const Cubic(0.22, 1, 0.36, 1));
       }
@@ -240,7 +248,8 @@ class _TabBarListState extends State<TabBarList>
       if (mounted && _controller.hasClients) {
         setState(() {
           showBackTopBtn =
-              _controller.offset >= MediaQuery.sizeOf(context).height;
+              _controller.offset - _controller.position.minScrollExtent >=
+                  MediaQuery.sizeOf(context).height;
         });
         _tabStateController.setTabIndex(999);
       }
@@ -298,27 +307,7 @@ class _TabBarListState extends State<TabBarList>
                     //重要
                     itemCount: topicList.length + 1,
                     controller: _controller,
-                    itemBuilder: (BuildContext context, int index) {
-                      if (index == topicList.length) {
-                        if (_loadMoreError != null) {
-                          return const SizedBox(height: 48);
-                        }
-                        if (childNodeList.isNotEmpty) {
-                          return ChildNodes(childNodeList: childNodeList);
-                        } else {
-                          return _hasMore
-                              ? _isLoadingMore && _paginationDemanded
-                                  ? const LoadMoreLoading()
-                                  : const SizedBox(height: 48)
-                              : const FooterTips(type: 'noMore');
-                        }
-                      } else {
-                        return ListItem(
-                          topic: topicList[index],
-                          key: ValueKey(topicList[index].topicId),
-                        );
-                      }
-                    },
+                    itemBuilder: _buildTopicItem,
                   ),
                 ),
               ),
@@ -360,6 +349,29 @@ class _TabBarListState extends State<TabBarList>
         ),
       ],
     );
+  }
+
+  Widget _buildTopicItem(BuildContext context, int index) {
+    if (index == topicList.length) {
+      if (_loadMoreError != null) {
+        return const SizedBox(height: 48);
+      }
+      if (childNodeList.isNotEmpty) {
+        return ChildNodes(childNodeList: childNodeList);
+      } else {
+        return _hasMore
+            ? _isLoadingMore && _paginationDemanded
+                ? const LoadMoreLoading()
+                : const SizedBox(height: 48)
+            : const FooterTips(type: 'noMore');
+      }
+    } else {
+      return ListItem(
+        topic: topicList[index],
+        showTimeLabel: widget.tabItem.type == 'recent',
+        key: ValueKey(topicList[index].topicId),
+      );
+    }
   }
 
   Widget emptyData() {

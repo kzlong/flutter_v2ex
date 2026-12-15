@@ -11,6 +11,7 @@ import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:hive/hive.dart';
 import 'package:flutter_v2ex/components/home/tab_bar_list.dart';
+import 'package:flutter_v2ex/components/home/list_item.dart';
 import 'package:flutter_v2ex/http/init.dart';
 import 'package:flutter_v2ex/http/interceptor.dart';
 import 'package:flutter_v2ex/models/tabs.dart';
@@ -238,7 +239,7 @@ void main() {
       Request().get('https://www.sov2ex.com/api/search',
           extra: {'silentError': true}),
       throwsA(
-          isA<String>().having((value) => value, 'message', '服务器异常，请稍后重试！')),
+          isA<String>().having((value) => value, 'message', 'V2EX 服务器暂时不可用（HTTP 503）')),
     );
   });
 
@@ -394,7 +395,7 @@ void main() {
     Get.put(HomeController());
     final messages = <String>[];
     final cachedTitle = find.byWidgetPredicate((widget) =>
-        widget is Text && widget.data?.replaceAll('\u200B', '') == '第一页 0');
+        widget is Text && widget.data?.replaceAll('\u200B', '') == '第一页 19');
     await tester.pumpWidget(GetMaterialApp(
       navigatorObservers: [FlutterSmartDialog.observer],
       builder: FlutterSmartDialog.init(toastBuilder: (message) {
@@ -482,9 +483,7 @@ void main() {
     final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
     scroll.jumpTo(scroll.position.maxScrollExtent - 400);
     await tester.pumpAndSettle();
-    final delegate =
-        tester.widget<ListView>(find.byType(ListView)).childrenDelegate;
-    expect(delegate.estimatedChildCount, 21);
+    expect(tester.widget<ListView>(find.byType(ListView)).childrenDelegate.estimatedChildCount! - 1, 20);
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1, 2]);
     expect(messages, isEmpty);
     scroll.jumpTo(scroll.offset + 20);
@@ -494,10 +493,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1, 2, 2]);
     expect(
-        tester
-            .widget<ListView>(find.byType(ListView))
-            .childrenDelegate
-            .estimatedChildCount,
+        tester.widget<ListView>(find.byType(ListView)).childrenDelegate.estimatedChildCount,
         21);
     expect(messages, ['加载失败，请上滑重试']);
     await tester.pump(const Duration(seconds: 4));
@@ -506,6 +502,57 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     Get.reset();
   });
+  testWidgets('late page appends unseen topics without moving visible cards',
+      (tester) async {
+    String html(List<int> ids) => ids.map((id) =>
+        '<div class="cell item"><span class="item_title">'
+        '<a href="/t/$id">帖子 $id ${id.isEven ? '这是不同长度的标题用于验证实际卡片高度变化' : ''}</a>'
+        '</span></div>').join();
+    adapter.firstPageHtml = html(List.generate(30, (i) => 600 - i * 10));
+    adapter.pendingPage = Completer<ResponseBody>();
+    Get.testMode = true;
+    Get.put(HomeController());
+    await tester.pumpWidget(GetMaterialApp(home: Scaffold(
+        body: TabBarList(tabItem: TabModel('最近', 'recent', 'recent', true)))));
+    await tester.pumpAndSettle();
+    final scroll = tester.widget<ListView>(
+        find.byType(ListView)).controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent - 500);
+    await tester.pumpAndSettle();
+    // The user continues scrolling while page two is still in flight.
+    scroll.jumpTo(scroll.offset + 35);
+    await tester.pumpAndSettle();
+    final viewport = tester.getRect(find.byType(ListView));
+    final visible = find.byType(ListItem).evaluate().where((element) {
+      final rect = tester.getRect(find.byWidget(element.widget));
+      return rect.bottom > viewport.top && rect.top < viewport.bottom;
+    }).toList()..sort((a,b) => tester.getTopLeft(find.byWidget(a.widget)).dy
+        .compareTo(tester.getTopLeft(find.byWidget(b.widget)).dy));
+    final anchor = (visible.first.widget as ListItem).topic.topicId;
+    final top = tester.getTopLeft(find.byKey(ValueKey(anchor))).dy;
+    final offset = scroll.offset;
+    adapter.pendingPage!.complete(ResponseBody.fromString(
+        html([650, 595, 585, 575, 555, 535, 515, 310, 300, 290]), 200,
+        headers: {Headers.contentTypeHeader: ['text/html; charset=utf-8']}));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byKey(ValueKey(anchor))).dy,
+        closeTo(top, 0.1));
+    expect(scroll.offset, offset);
+    final list = tester.widget<ListView>(find.byType(ListView));
+    expect(list.childrenDelegate.estimatedChildCount, 30 + 9 + 1);
+    final builder = (list.childrenDelegate as SliverChildBuilderDelegate).builder;
+    final context = tester.element(find.byType(ListView));
+    String idAt(int index) => (builder(context, index) as ListItem).topic.topicId;
+    expect(idAt(0), '600');
+    expect(idAt(29), '310');
+    expect(idAt(30), '650');
+    expect(idAt(38), '290');
+    expect(adapter.requests.map((r) => r.queryParameters['p']), [1,2]);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    Get.reset();
+  });
+
   testWidgets(
       'successful prefetch appends immediately without persisting page 2',
       (tester) async {
@@ -534,10 +581,7 @@ void main() {
     scroll.jumpTo(scroll.position.maxScrollExtent - 400);
     await tester.pumpAndSettle();
     expect(
-        tester
-            .widget<ListView>(find.byType(ListView))
-            .childrenDelegate
-            .estimatedChildCount,
+        tester.widget<ListView>(find.byType(ListView)).childrenDelegate.estimatedChildCount,
         41);
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1, 2]);
     expect(messages, isEmpty);

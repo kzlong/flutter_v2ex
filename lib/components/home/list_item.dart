@@ -12,8 +12,13 @@ import 'package:flutter_v2ex/components/common/node_tag.dart';
 // ignore: must_be_immutable
 class ListItem extends StatefulWidget {
   final TabTopicItem topic;
+  final bool showTimeLabel;
 
-  const ListItem({required this.topic, super.key});
+  const ListItem({
+    required this.topic,
+    this.showTimeLabel = false,
+    super.key,
+  });
 
   @override
   State<ListItem> createState() => _ListItemState();
@@ -150,7 +155,12 @@ class _ListItemState extends State<ListItem>
                         Row(
                           children: [
                             if (topic.lastReplyTime.isNotEmpty) ...[
-                              Text(topic.lastReplyTime, style: timeStyle),
+                              Text(
+                                widget.showTimeLabel
+                                    ? '${topic.replyCount > 0 ? '最后回复' : '发布'} ${topic.lastReplyTime}'
+                                    : topic.lastReplyTime,
+                                style: timeStyle,
+                              ),
                             ],
                             if (topic.replyCount > 0) ...[
                               const SizedBox(width: 10),

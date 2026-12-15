@@ -25,6 +25,9 @@ class TopicMain extends StatelessWidget {
         .copyWith(fontWeight: FontWeight.w500, height: 1.5);
     TextStyle timeStyle = Theme.of(context).textTheme.labelSmall!.copyWith(
         color: Theme.of(context).colorScheme.outline, letterSpacing: 1);
+    final createdTime = detailModel?.createdTime.toString().trim() ?? '';
+    final hasCreatedTime =
+        createdTime.isNotEmpty && createdTime != detailModel?.createdId;
     return Column(
       mainAxisAlignment: MainAxisAlignment.start,
       children: [
@@ -46,22 +49,16 @@ class TopicMain extends StatelessWidget {
         Container(
           padding:
               const EdgeInsets.only(top: 10, right: 20, bottom: 10, left: 20),
-          child: Row(
+          width: double.infinity,
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 4,
             children: [
-              detailModel != null
-                  ? Text(detailModel!.createdTime, style: timeStyle)
-                  : topicDetail != null
-                      ? Text(topicDetail!.lastReplyTime, style: timeStyle)
-                      : const SizedBox(),
-              const SizedBox(
-                width: 10,
-              ),
+              if (hasCreatedTime)
+                Text('发布于 $createdTime', style: timeStyle),
               if (detailModel != null)
                 Text('${detailModel.visitorCount} ${I18nKeyword.topicClick.tr}',
                     style: timeStyle),
-              const SizedBox(
-                width: 10,
-              ),
               if (detailModel != null)
                 Text('${detailModel.favoriteCount} ${I18nKeyword.topicFav.tr}',
                     style: timeStyle)
