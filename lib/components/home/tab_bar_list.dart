@@ -1,7 +1,6 @@
 // ignore_for_file: avoid_print
 
 import 'dart:async';
-import 'package:flutter_v2ex/components/common/anchored_list.dart';
 import 'package:flutter_v2ex/utils/recent_topics.dart';
 import 'package:flutter_v2ex/service/content_cache.dart';
 import 'package:flutter_v2ex/service/page_request.dart';
@@ -37,10 +36,7 @@ class TabBarList extends StatefulWidget {
 
 class _TabBarListState extends State<TabBarList>
     with AutomaticKeepAliveClientMixin {
-  late final AnchoredScrollController _controller = AnchoredScrollController(
-      keepScrollOffset: widget.tabItem.type != 'recent');
-  int _recentRevision = 0;
-  int _recentResetToken = 0;
+  final _controller = ScrollController();
   List<TabTopicItem> topicList = [];
   List childNodeList = [];
   bool _isLoading = true; // 请求状态
@@ -65,7 +61,6 @@ class _TabBarListState extends State<TabBarList>
   void initState() {
     // _tabStateController = Get.put(TabStateController());
     super.initState();
-    // _controller = ScrollController();
     getTopics();
     StreamController<bool> homeStream =
         Get.find<HomeController>().searchBarStream;
@@ -167,14 +162,8 @@ class _TabBarListState extends State<TabBarList>
       });
       void apply(Map data) {
         final incoming = List<TabTopicItem>.from(data['topicList']);
-        final resetToStart = page == 1 || _isReturningToTop;
-        if (_isReturningToTop && _controller.hasClients) {
-          _controller.jumpTo(_controller.position.minScrollExtent);
-        }
         setState(() {
           if (widget.tabItem.type == 'recent') {
-            _recentRevision++;
-            if (resetToStart) _recentResetToken++;
             topicList =
                 mergeRecentTopics(topicList, incoming, refresh: page == 1);
             if (page == 1) {
@@ -248,9 +237,9 @@ class _TabBarListState extends State<TabBarList>
     setState(() => _isReturningToTop = true);
     try {
       if (MediaQuery.disableAnimationsOf(context)) {
-        await _controller.scrollToStart(duration: Duration.zero);
+        _controller.jumpTo(0);
       } else {
-        await _controller.scrollToStart(
+        await _controller.animateTo(0,
             duration: const Duration(milliseconds: 500),
             curve: const Cubic(0.22, 1, 0.36, 1));
       }
@@ -309,26 +298,17 @@ class _TabBarListState extends State<TabBarList>
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(context)
                       .copyWith(scrollbars: false),
-                  child: widget.tabItem.type == 'recent'
-                      ? AnchoredListView(
-                          controller: _controller,
-                          itemIds: topicList.map((t) => t.topicId).toList(),
-                          revision: _recentRevision,
-                          resetToken: _recentResetToken,
-                          itemBuilder: _buildTopicItem,
-                          footer: _buildTopicItem(context, topicList.length),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.only(top: 1, bottom: 0),
-                          physics: const AlwaysScrollableScrollPhysics(
-                              // parent: BouncingScrollPhysics(), // iOS
-                              parent: ClampingScrollPhysics() // Android
-                              ),
-                          //重要
-                          itemCount: topicList.length + 1,
-                          controller: _controller,
-                          itemBuilder: _buildTopicItem,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.only(top: 1, bottom: 0),
+                    physics: const AlwaysScrollableScrollPhysics(
+                        // parent: BouncingScrollPhysics(), // iOS
+                        parent: ClampingScrollPhysics() // Android
                         ),
+                    //重要
+                    itemCount: topicList.length + 1,
+                    controller: _controller,
+                    itemBuilder: _buildTopicItem,
+                  ),
                 ),
               ),
             ),

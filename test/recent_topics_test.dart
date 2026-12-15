@@ -8,7 +8,7 @@ TabTopicItem topic(String id, String time) => TabTopicItem()
 
 void main() {
   test(
-    'publication order uses numeric IDs rather than reply time or page order',
+    'sort each page by numeric ID and append only unseen topics',
     () {
       final first = mergeRecentTopics([], [
         topic('99', 'Just Now'),
@@ -23,10 +23,11 @@ void main() {
             topic('98', 'Just Now'),
             duplicate,
             topic('102', '3h ago'),
+            topic('98', 'duplicate'),
           ],
           refresh: false);
-      expect(merged.map((t) => t.topicId), ['102', '101', '100', '99', '98']);
-      expect(merged.singleWhere((t) => t.topicId == '100'), same(duplicate));
+      expect(merged.map((t) => t.topicId), ['101', '100', '99', '102', '98']);
+      expect(merged.singleWhere((t) => t.topicId == '100'), same(first[1]));
       expect(
         mergeRecentTopics(
                 merged,
@@ -37,6 +38,9 @@ void main() {
             .map((t) => t.topicId),
         ['103'],
       );
+      expect(mergeRecentTopics(merged, [duplicate], refresh: false), merged);
+      expect(
+          mergeRecentTopics(merged, [duplicate], refresh: true), [duplicate]);
       expect(mergeRecentTopics(merged, [], refresh: false).length, 5);
       expect(mergeRecentTopics(merged, [], refresh: true), isEmpty);
     },

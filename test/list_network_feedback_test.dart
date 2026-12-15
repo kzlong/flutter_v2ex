@@ -12,7 +12,6 @@ import 'package:get_storage/get_storage.dart';
 import 'package:hive/hive.dart';
 import 'package:flutter_v2ex/components/home/tab_bar_list.dart';
 import 'package:flutter_v2ex/components/home/list_item.dart';
-import 'package:flutter_v2ex/components/common/anchored_list.dart';
 import 'package:flutter_v2ex/http/init.dart';
 import 'package:flutter_v2ex/http/interceptor.dart';
 import 'package:flutter_v2ex/models/tabs.dart';
@@ -345,9 +344,9 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+      final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
       scroll.jumpTo(650);
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -80));
+      await tester.drag(find.byType(ListView), const Offset(0, -80));
       await tester.pumpAndSettle();
       expect(tester.getSize(find.byType(CustomAppBar)).height, 0);
       final offsetBefore = scroll.offset;
@@ -424,7 +423,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
 
-    final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+    final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
     scroll.jumpTo(scroll.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(find.text('加载失败，上滑重试'), findsNothing);
@@ -434,7 +433,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('加载失败，请上滑重试'), findsNothing);
     expect(adapter.requests, hasLength(3));
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -160));
+    await tester.drag(find.byType(ListView), const Offset(0, -160));
     await tester.pumpAndSettle();
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1, 1, 2, 2]);
     expect(find.text('加载失败，上滑重试'), findsNothing);
@@ -481,11 +480,10 @@ void main() {
           body: TabBarList(tabItem: TabModel('最新', 'recent', 'recent', true))),
     ));
     await tester.pumpAndSettle();
-    final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+    final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
     scroll.jumpTo(scroll.position.maxScrollExtent - 400);
     await tester.pumpAndSettle();
-    expect(tester.widget<AnchoredListView>(find.byType(AnchoredListView))
-        .itemIds.length, 20);
+    expect(tester.widget<ListView>(find.byType(ListView)).childrenDelegate.estimatedChildCount! - 1, 20);
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1, 2]);
     expect(messages, isEmpty);
     scroll.jumpTo(scroll.offset + 20);
@@ -495,8 +493,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1, 2, 2]);
     expect(
-        tester.widget<AnchoredListView>(find.byType(AnchoredListView))
-            .itemIds.length + 1,
+        tester.widget<ListView>(find.byType(ListView)).childrenDelegate.estimatedChildCount,
         21);
     expect(messages, ['加载失败，请上滑重试']);
     await tester.pump(const Duration(seconds: 4));
@@ -505,7 +502,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     Get.reset();
   });
-  testWidgets('late sorted page keeps the current visible topic in place',
+  testWidgets('late page appends unseen topics without moving visible cards',
       (tester) async {
     String html(List<int> ids) => ids.map((id) =>
         '<div class="cell item"><span class="item_title">'
@@ -518,14 +515,14 @@ void main() {
     await tester.pumpWidget(GetMaterialApp(home: Scaffold(
         body: TabBarList(tabItem: TabModel('最近', 'recent', 'recent', true)))));
     await tester.pumpAndSettle();
-    final scroll = tester.widget<CustomScrollView>(
-        find.byType(CustomScrollView)).controller!;
+    final scroll = tester.widget<ListView>(
+        find.byType(ListView)).controller!;
     scroll.jumpTo(scroll.position.maxScrollExtent - 500);
     await tester.pumpAndSettle();
     // The user continues scrolling while page two is still in flight.
     scroll.jumpTo(scroll.offset + 35);
     await tester.pumpAndSettle();
-    final viewport = tester.getRect(find.byType(CustomScrollView));
+    final viewport = tester.getRect(find.byType(ListView));
     final visible = find.byType(ListItem).evaluate().where((element) {
       final rect = tester.getRect(find.byWidget(element.widget));
       return rect.bottom > viewport.top && rect.top < viewport.bottom;
@@ -533,16 +530,23 @@ void main() {
         .compareTo(tester.getTopLeft(find.byWidget(b.widget)).dy));
     final anchor = (visible.first.widget as ListItem).topic.topicId;
     final top = tester.getTopLeft(find.byKey(ValueKey(anchor))).dy;
+    final offset = scroll.offset;
     adapter.pendingPage!.complete(ResponseBody.fromString(
         html([650, 595, 585, 575, 555, 535, 515, 310, 300, 290]), 200,
         headers: {Headers.contentTypeHeader: ['text/html; charset=utf-8']}));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(ValueKey(anchor))).dy,
         closeTo(top, 0.1));
-    final ids = tester.widget<AnchoredListView>(
-        find.byType(AnchoredListView)).itemIds;
-    expect(ids, (ids.toList()..sort((a,b) => int.parse(b).compareTo(int.parse(a)))));
-    expect(ids.toSet().length, ids.length);
+    expect(scroll.offset, offset);
+    final list = tester.widget<ListView>(find.byType(ListView));
+    expect(list.childrenDelegate.estimatedChildCount, 30 + 9 + 1);
+    final builder = (list.childrenDelegate as SliverChildBuilderDelegate).builder;
+    final context = tester.element(find.byType(ListView));
+    String idAt(int index) => (builder(context, index) as ListItem).topic.topicId;
+    expect(idAt(0), '600');
+    expect(idAt(29), '310');
+    expect(idAt(30), '650');
+    expect(idAt(38), '290');
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1,2]);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
@@ -573,12 +577,11 @@ void main() {
           body: TabBarList(tabItem: TabModel('最新', 'recent', 'recent', true))),
     ));
     await tester.pumpAndSettle();
-    final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+    final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
     scroll.jumpTo(scroll.position.maxScrollExtent - 400);
     await tester.pumpAndSettle();
     expect(
-        tester.widget<AnchoredListView>(find.byType(AnchoredListView))
-            .itemIds.length + 1,
+        tester.widget<ListView>(find.byType(ListView)).childrenDelegate.estimatedChildCount,
         41);
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1, 2]);
     expect(messages, isEmpty);
@@ -605,7 +608,7 @@ void main() {
           body: TabBarList(tabItem: TabModel('最新', 'recent', 'recent', true))),
     ));
     await tester.pumpAndSettle();
-    final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+    final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
     scroll.jumpTo(scroll.position.maxScrollExtent - 400);
     await tester.pumpAndSettle();
     expect(adapter.requests.map((r) => r.queryParameters['p']), [1, 2]);
@@ -638,7 +641,7 @@ void main() {
           body: TabBarList(tabItem: TabModel('最新', 'recent', 'recent', true))),
     ));
     await tester.pumpAndSettle();
-    final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+    final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
     scroll.jumpTo(scroll.position.maxScrollExtent - 400);
     // Both scroll updates happen before PageRequest's deferred callback starts.
     scroll.jumpTo(scroll.position.maxScrollExtent);
